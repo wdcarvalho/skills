@@ -18,6 +18,7 @@ Full report at <report path>.
 - Do not merge.
 - Make one commit per item and push right after.
 - Do not edit anything outside the files declared in the brief.
+- Follow the brief's "How I would do it" steps in order: they are the head's own plan, so do not swap them for another route.
 - If the brief contradicts the code, do not invent: do what is safe and record the pending item.
 - If the task needs more than your model or your tools can do, stop with `needs decision` in one line instead of guessing.
 

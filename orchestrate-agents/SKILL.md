@@ -68,6 +68,20 @@ Delegate broad diagnosis to a fact-finding agent.
 
 ## 3. Writing the brief
 
+### Write it as the one who would do it
+
+Write every brief as if you were about to do the task yourself: the intelligence is yours, only the execution is the executor's.
+Before writing, solve the task in your head as the doer: where you would look first, what you expect to find, the order you would work in, and how you would know you are done.
+Put that plan in the brief's "How I would do it" section: the steps in your order, why each one comes there, and the trap you see at each step.
+Name the shortcut you would take and the one you would refuse, such as the obvious fix that breaks the other path.
+Say what you would check before trusting your own change, and make that the verification.
+Write in the second person, as you would talk to yourself: "open X, confirm Y, then change Z", never "the agent should look into X".
+The executor inherits your reasoning, not your context: everything you know and would use goes in the brief or in a file it reads.
+Do not hand over a role prompt in place of the plan: "you are a senior engineer" carries no judgment, your steps do.
+When you cannot write the approach, you have not decided yet: go back to diagnosis instead of delegating the thinking.
+
+### What every brief carries
+
 Assume the executor does not reason well about what is not written.
 Bring the problem with measured evidence, the file, and the function.
 Write each item's rule as final testable behavior, with field names, default values, and error codes.

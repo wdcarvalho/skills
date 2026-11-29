@@ -32,6 +32,7 @@ When the request names the models, the head uses them and does not switch on its
 The head model costs more and burns context fast when it receives code and command output.
 A large job gets lost when an agent gets stuck in the middle, so it is split into small commits with a push.
 A well-instructed cheap executor delivers well when the decision already comes written in the brief.
+The head writes each brief as if it were about to do the work itself, with its own steps, traps, and checks, so the executor runs the head's judgment and not only a specification.
 Independent verification found a defect in every real round, including in already merged code.
 
 ## What is inside

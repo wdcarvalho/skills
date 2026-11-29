@@ -12,6 +12,15 @@ Test from the outside, against the written decision, not against the code.
 - Hostile case: <input and boundary condition>.
 - Case that must not change: <existing behavior>.
 
+## How I would break it
+
+Written by the head as if it were testing this itself, from the decision and not from the code.
+
+1. <first attack>: <why this is where it breaks first>.
+2. <next attack>: <why>.
+
+Shortcut I would refuse: <the test that passes by mirroring the implementation instead of the rule>.
+
 ## Limits
 
 - Do not change the product, neither code nor configuration.
