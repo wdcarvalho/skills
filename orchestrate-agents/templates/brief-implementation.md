@@ -1,0 +1,47 @@
+# Implementation brief: <package name>
+
+Read in this order: <context>, <this brief>, <rule files>.
+Three-line summary: <what changes>, <where it changes>, <why>.
+
+## Owner of this package
+
+Your files and functions: <list>.
+Do not edit anything outside this list, because another agent owns the rest.
+
+## Item <n>: <item name>
+
+Problem: <measured fact, file, and line>.
+Rule: <final behavior in testable sentences, with field names, default values, and error codes>.
+Acceptance: <test cases, including the hostile case and the case that must not change>.
+Must not change: <existing behavior that must stay the same>.
+Verification: <commands, in order>.
+
+## Item <n>: <item name>
+
+Problem: <measured fact, file, and line>.
+Rule: <final behavior in testable sentences, with field names, default values, and error codes>.
+Acceptance: <test cases, including the hostile case and the case that must not change>.
+Must not change: <existing behavior that must stay the same>.
+Verification: <commands, in order>.
+
+## Decision of this package
+
+Write the decision in <decision file path>, with context, rules numbered as they ended up in the code, consequences, and reason.
+Add the table of what can be adjusted: default, how to change it, when to revisit.
+Do not edit documents that another agent also edits.
+
+## What not to do
+
+- <file reserved for another agent>
+- <forbidden scope>
+- <refactoring that is off limits>
+- Do not merge.
+- Do not change orchestration files.
+- If this brief contradicts the code, do not invent: do what is safe and record the pending item.
+
+## Final answer
+
+At most 10 lines, without code and without command output.
+Full report at <report path>, with the "Pending" and "Findings" sections.
+Harness friction: follow the "Harness feedback" section of the context, when it exists.
+Last line: branch <name>, commit <sha>, push <ok or rejected>.

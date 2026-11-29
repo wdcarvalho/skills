@@ -1,0 +1,108 @@
+# Orchestrate Agents (orchestrate-agents)
+
+## What it does
+
+The skill teaches the main session, which uses an expensive model, to plan, specify, and verify the work.
+Cheap subagents carry out the implementation, the tests, the reviews, and the corrections.
+The main session does not run code, does not run the suite, and does not commit, push, or open a PR.
+
+## Why
+
+The expensive model costs more and burns context fast when it receives code and command output.
+A large job gets lost when an agent gets stuck in the middle, so it is split into small commits with a push.
+A well-instructed cheap executor delivers well when the decision already comes written in the brief.
+Independent verification found a defect in every real round, including in already merged code.
+
+## What is inside
+
+| File | What it is for |
+|---|---|
+| `SKILL.md` | Behavior rules for the main session, roles, waves, and rules for each turn. |
+| `templates/context.md` | Single round context, with the decision, contracts, facts, and fixed rules. |
+| `templates/agent-task.md` | Short prompt sent to each agent, pointing to the context and the brief. |
+| `templates/brief-implementation.md` | Implementation brief, used for the foundation and the parallel packages. |
+| `templates/brief-tester.md` | Independent test brief, done from the outside against the written decision. |
+| `templates/brief-reviewer.md` | Review brief by theme, with mandatory proof for each finding. |
+| `templates/brief-correction.md` | Correction brief, with the rule decided for each finding. |
+| `templates/brief-closing-and-pr.md` | Brief for the closing agent, which checks the code, documents it, and opens the PR. |
+| `templates/harness-feedback.md` | Format of the `HARNESS_FEEDBACK` block, in which the agent reports harness friction. |
+| `scripts/report.py` | Records runs and friction blocks in a local SQLite database and aggregates frictions by fingerprint. Python 3, standard library only. |
+| `scripts/test_report.py` | Tests for `report.py` with `unittest`. |
+
+## How to use
+
+1. The user asks for the orchestration and says which models to use.
+2. Copy `templates/context.md` to the working folder outside the repository and fill it in.
+3. For each agent, write a brief from the right template and send `templates/agent-task.md` as the short prompt, pointing to the brief and the context.
+   Launch each agent in its own worktree, with the model explicit and recording its ID, as in section 11 of `SKILL.md`.
+4. Launch the waves in the order of the "Waves" section of `SKILL.md`.
+5. Run the independent verification before calling the delivery done.
+6. Launch the corrections, split by theme.
+7. Do the close with the PR.
+8. Deliver the final summary.
+
+## HARNESS_FEEDBACK (autoimprovement)
+
+The skill improves with the friction agents run into while using it.
+When finishing, each agent writes up to 3 plain-text blocks in the "Harness friction" section of the report:
+
+```
+HARNESS_FEEDBACK
+target: skill|template|tool|sandbox|config|output-contract|other
+ref: <file or name, optional>
+obstacle: <required, no personal data, secret, or log excerpt>
+workaround: <optional, empty if blocked>
+severity: blocked|costly-workaround|cheap-workaround
+END_HARNESS_FEEDBACK
+```
+
+Harness friction is an ambiguous brief, a missing or broken template, a tool, sandbox, configuration, or output contract.
+A product defect goes in "Findings" and a business question in "Pending", never in a block.
+The agent never writes the fingerprint: the parser computes the hash of the normalized `target`, `ref`, and `obstacle`, so "30s timeout", "300s", and "45 s" fall into the same group.
+The parser masks email, CPF, CNPJ, phone, bank details, and tokens before truncating, discards the invalid block whole, and never raises.
+The block is context, not proof, and does not change the task result.
+
+### Database and commands
+
+The main session records each return in `~/.orchestrate-agents/runs.sqlite`, in a 700 directory and with a 600 file.
+
+```
+python3 scripts/report.py init
+python3 scripts/report.py add-run < run.json
+python3 scripts/report.py add-feedback --run <id> --file <report>
+python3 scripts/report.py frictions --since 30d --top 20 [--json]
+python3 scripts/report.py mark-fixed <fingerprint> --ref <PR or commit>
+python3 scripts/report.py list-runs
+```
+
+`frictions` groups by fingerprint and orders by the ones that repeat the most, with the highest severity seen, the total, the number of runs, and the last run.
+`mark-fixed` marks what is already in the database as fixed, and the same friction that comes back enters as open and makes the group reappear as `open`.
+Use `--db <path>` to point to another database.
+The previous version used `~/.orquestrar-agentes/runs.sqlite`; that file is not migrated automatically.
+
+### Always on, with a flag to turn it off
+
+Harness feedback is not a two-week phase: it stays on by default in every round.
+Reviewing the frictions is recommended and does not block collection.
+To turn it off, set `ORCHESTRATE_HARNESS_FEEDBACK=0` (the default is `1`) or pass `--no-harness-feedback` to `add-feedback`.
+The old `ORQUESTRAR_HARNESS_FEEDBACK` variable is still read when the new one is unset.
+When off, delete the "Harness feedback" section and the `friction` line from `templates/context.md`: no brief requires the block and the parser ignores whatever comes, without an error.
+
+### Tests
+
+```
+cd orchestrate-agents
+python3 -m unittest scripts/test_report.py
+```
+
+## Example of a turn
+
+During the work: "Wave 2 done, foundation committed, and two packages launched in parallel with no file contention."
+At the end: "Delivered in three items, with one real-environment pending item that depends on you."
+
+## Limits
+
+The skill does not replace human review.
+It depends on cheap models capable of following a well-written brief.
+It does not validate in a real environment by itself, and that step stays with whoever delivers.
+`report.py` only records and aggregates: it does not decide or fix anything, and the friction it shows still needs human reading.

@@ -1,0 +1,38 @@
+# Closing and PR brief: <delivery name>
+
+You are the only closing agent and you answer for everything that goes into the PR.
+Read in this order: <context>, <every brief and report from the round>, <this brief>.
+
+## Before opening the PR
+
+- Bring the branch and check that it is up to date with the base <base>.
+- Run the full verification: <commands, in order>.
+- Check every statement in the decision documents against the code, because the code is the truth.
+- Fix any document divergence in the document itself.
+- Close the small pending items listed in <pending path>.
+- Assemble the final documents from the separate decision files, without losing an item.
+
+## The PR
+
+- Commit what changed in the close, push without force, and open the PR to <base>.
+- Title in the repository's pattern: <pattern>.
+- Description with what changed in behavior, what depends on the user, and what stayed open.
+- Say in the text what was not validated in a real environment.
+- Link issue <reference> when the repository requires it.
+- No personal data, secret, or token in the title, the body, or the attachments.
+
+## Limits
+
+- Do not merge.
+- Do not force push.
+- Do not widen the scope: a large pending item becomes an open item, not a last-minute fix.
+- Do not write personal data or secrets in a log, answer, or report.
+- Never print a token.
+- If something contradicts the code, do not invent: do what is safe and record the pending item.
+
+## Delivery
+
+Full report at <report path>, with the "Pending" and "Findings" sections.
+Harness friction: follow the "Harness feedback" section of the context, when it exists, and write the blocks in the report before opening the PR.
+Final answer in at most 10 lines.
+Last line: PR URL, head <sha>, checks and reviews <state>.
