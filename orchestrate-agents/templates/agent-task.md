@@ -19,6 +19,7 @@ Full report at <report path>.
 - Make one commit per item and push right after.
 - Do not edit anything outside the files declared in the brief.
 - If the brief contradicts the code, do not invent: do what is safe and record the pending item.
+- If the task needs more than your model or your tools can do, stop with `needs decision` in one line instead of guessing.
 
 ## Final answer
 

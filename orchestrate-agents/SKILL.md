@@ -13,15 +13,47 @@ Write one line per turn while the work runs.
 Deliver a single short summary at the end and stop, with no table and no progress report beyond the one line per turn.
 Point to the template path in `templates/` instead of copying its text.
 
-## 1. Roles
+## 1. Roles and models
 
-Decide and write the brief, and leave implementing, testing, reviewing, fixing, and closing to the executor.
-Use a cheap model with high effort to implement, test, review, and fix.
-Use low effort for mechanical work, such as editing PR text and a simple commit.
-Use a more expensive executor only when it alone can reach a needed tool, such as a connector.
-Read from the request which models to use and do not switch on your own.
-If the executor is Claude and the request does not name the model, use `claude-sonnet-5-5` and say so in the summary.
+The main session is the head: the most intelligent model of the round, and the only one that decides.
+The head diagnoses, decides, writes the briefs, reads the cards, and relaunches.
+The executor implements, tests, reviews, fixes, and closes, on the cheapest model that does the task well.
+
+### Choosing the head
+
+The head carries the round's only memory: the decision, the contracts, and the state of every agent.
+Keep it on the most intelligent model the user has, whatever the provider, for example Opus 5.5 on Claude or the strongest DeepSeek model on opencode.
+Never downgrade the head to save money: a weaker head loses the decision and the round restarts.
+Use the head model that the request names; with none named, keep the model the session already runs.
+Never launch an executor with the head's model by omission: the head's model is not the executor's default.
+
+### Choosing the executor by task
+
+| Task | Tier | Example |
+|---|---|---|
+| Mechanical: PR text, a commit fixup, a rename, one log line | cheapest reliable, low effort | a Haiku-class model, a DeepSeek Flash-class model |
+| Well-specified implementation, single file, decision written in the brief | cheap, high effort | a Haiku-class or Sonnet-class model |
+| Multi-file implementation, cross-package contract, a migration | mid, high effort | a Sonnet-class model |
+| Ambiguous diagnosis, security review, the final close with the PR | the strongest executor below the head | a Sonnet-class model, or the best the provider offers below the head |
+| A tool only one model reaches, such as a connector | the model that has the tool | as the request names it |
+
+Read the difficulty from the brief, not from the role name: the same role can need two tiers in two rounds.
+Use the executor models the request names and do not switch on your own.
+With no executor named, the head chooses by this table, states the choice in the summary, and records it in the run record.
 Never hand the executor a problem without the decision already made.
+Do not climb a tier to feel safe: prefer one more verification round over one more expensive model.
+When a card shows the task outgrew its tier, relaunch that item one tier up, not the whole wave.
+
+### Mixing providers
+
+The executor may come from the head's provider or from another one; the vendor does not decide the round, the head does.
+- Same provider: an Opus 5.5 head launches Sonnet for a multi-file implementation and Haiku for mechanical work.
+- Another provider: an Opus 5.5 head launches DeepSeek V4.1 Flash on opencode for a well-specified implementation.
+- Name provider and model together on every launch, `--provider <provider-id> --model <model-id>`, such as `--provider opencode --model deepseek-v4.1-flash`.
+- Take the exact ids from the provider's own list before the wave; never guess an id and never reuse an id from another provider.
+- Confirm the pair with one trivial launch before the wave, and stop the wave when the provider, the model, or the credential fails.
+- A failed pair is reported to the user; never fall back to the head's model and never silently switch provider.
+- The executor's provider must read the same repository and the same working folder; when it cannot, pick an executor of a provider that can.
 
 ## 2. Context economy
 
@@ -125,11 +157,12 @@ Record each agent's return with `scripts/report.py`, as in section 12.
 ## 11. Launching and tracking agents
 
 Launch each agent in its own worktree from the base declared in the context, never in the user's checkout or the main session's.
-Pass the model explicitly on every launch and do not inherit it from the main session.
+Pass provider and model explicitly on every launch and inherit neither from the main session.
+Confirm the provider and model pair in the provider's own list, and with one trivial launch when the pair is new.
 Give the agent the full permission mode (`runtimeMode: "full-access"` in `t3_thread_launch`) so it can return the card to the main session and not stop at an approval request.
-In the T3 CLI, `t3 thread start <project> - --worktree <base> --provider <id> --model <model> --json` reads the brief from stdin and prints the thread ID as JSON.
+In the T3 CLI, `t3 thread start <project> - --worktree <base> --provider <provider-id> --model <model-id> --json` reads the brief from stdin and prints the thread ID as JSON.
 The CLI does not set the permission mode, so use `t3_thread_launch` when you need `full-access`.
-Record each agent's ID in the working folder on the same turn as the launch, with task, state, and time.
+Record each agent's ID, provider, and model in the working folder on the same turn as the launch, with task, state, and time.
 An agent launched as a top-level thread does not wake the main session: it ends every turn by sending the return card to it.
 At the start of every turn, check the state of each agent recorded as running and collect what finished without notifying.
 
@@ -148,6 +181,8 @@ After each agent finishes, record the return without opening the report:
 python3 scripts/report.py add-run < run.json
 python3 scripts/report.py add-feedback --run <id> --file <report>
 ```
+
+`run.json` carries at least `role`, `provider`, `model`, and `status`, with the pair chosen in section 1, so the choice of each round stays auditable in `list-runs`.
 
 To see the frictions that repeat the most, run `python3 scripts/report.py frictions --since 30d --top 20`.
 When you fix a friction, mark it with `python3 scripts/report.py mark-fixed <fingerprint> --ref <PR or commit>`.

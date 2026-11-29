@@ -1,6 +1,7 @@
 import io
 import json
 import os
+import sqlite3
 import stat
 import sys
 import tempfile
@@ -215,7 +216,10 @@ class DatabaseTest(unittest.TestCase):
         return code, out.getvalue(), err.getvalue()
 
     def new_run(self, **extra):
-        data = {"id": "run-1", "role": "implementation", "model": "claude-sonnet-5-5", "repo": "example/repo", "status": "done"}
+        data = {
+            "id": "run-1", "role": "implementation", "provider": "anthropic", "model": "claude-sonnet",
+            "repo": "example/repo", "status": "done",
+        }
         data.update(extra)
         code, out, _ = self.run_cli("add-run", stdin=json.dumps(data))
         self.assertEqual(code, 0)
@@ -248,8 +252,8 @@ class DatabaseTest(unittest.TestCase):
         )
         self.assertEqual(
             columns,
-            ["id", "run_id", "created_at", "role", "model", "repo", "target", "ref", "obstacle", "workaround",
-             "severity", "fingerprint", "raw_block", "status", "fix_ref"],
+            ["id", "run_id", "created_at", "role", "provider", "model", "repo", "target", "ref", "obstacle",
+             "workaround", "severity", "fingerprint", "raw_block", "status", "fix_ref"],
         )
 
     def test_add_feedback_stores_blocks_with_run_context(self):
@@ -263,8 +267,8 @@ class DatabaseTest(unittest.TestCase):
         finally:
             conn.close()
         self.assertEqual(
-            (row["role"], row["model"], row["repo"], row["status"]),
-            ("implementation", "claude-sonnet-5-5", "example/repo", "open"),
+            (row["role"], row["provider"], row["model"], row["repo"], row["status"]),
+            ("implementation", "anthropic", "claude-sonnet", "example/repo", "open"),
         )
 
     def test_add_feedback_from_file(self):
@@ -387,6 +391,45 @@ class DatabaseTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("run-a", out)
         self.assertIn("first task", out)
+
+    def test_list_runs_shows_provider_and_model(self):
+        self.new_run(id="run-b", provider="opencode", model="deepseek-v4.1-flash")
+        code, out, _ = self.run_cli("list-runs")
+        self.assertEqual(code, 0)
+        self.assertIn("opencode/deepseek-v4.1-flash", out)
+
+    def test_provider_is_optional(self):
+        code, out, _ = self.run_cli("add-run", stdin=json.dumps({"id": "legacy-run", "role": "implementation"}))
+        self.assertEqual(code, 0)
+        conn = report.connect(self.path)
+        try:
+            row = conn.execute("SELECT provider, model FROM runs WHERE id = 'legacy-run'").fetchone()
+        finally:
+            conn.close()
+        self.assertEqual((row["provider"], row["model"]), (None, None))
+
+    def test_old_database_gains_provider_and_keeps_runs(self):
+        old_schema = (
+            "CREATE TABLE runs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, parent_run TEXT, role TEXT,"
+            " model TEXT, task TEXT, repo TEXT, branch TEXT, base TEXT, commit_sha TEXT, pr_url TEXT, status TEXT,"
+            " summary TEXT, assumptions TEXT, workarounds TEXT, verification TEXT, pending TEXT, raw_report TEXT)"
+        )
+        os.makedirs(os.path.dirname(self.path), exist_ok=True)
+        conn = sqlite3.connect(self.path)
+        conn.execute(old_schema)
+        conn.execute("INSERT INTO runs (id, created_at, model) VALUES ('old-1', '2020-01-01T00:00:00Z', 'old-model')")
+        conn.commit()
+        conn.close()
+        conn = report.connect(self.path)
+        try:
+            columns = {row["name"] for row in conn.execute("PRAGMA table_info(runs)")}
+            row = conn.execute("SELECT model, provider FROM runs WHERE id = 'old-1'").fetchone()
+            feedback_columns = {row["name"] for row in conn.execute("PRAGMA table_info(harness_feedback)")}
+        finally:
+            conn.close()
+        self.assertIn("provider", columns)
+        self.assertIn("provider", feedback_columns)
+        self.assertEqual((row["model"], row["provider"]), ("old-model", None))
 
     def test_feedback_never_changes_run_result(self):
         run_id = self.new_run(status="done")

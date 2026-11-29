@@ -2,13 +2,34 @@
 
 ## What it does
 
-The skill teaches the main session, which uses an expensive model, to plan, specify, and verify the work.
-Cheap subagents carry out the implementation, the tests, the reviews, and the corrections.
-The main session does not run code, does not run the suite, and does not commit, push, or open a PR.
+The skill teaches the main session, the head, to plan, specify, and verify the work.
+The head keeps the most intelligent model of the round, because it carries the only memory of the decision.
+Executors on cheaper models, from the same provider or another one, carry out the implementation, the tests, the reviews, and the corrections.
+The head does not run code, does not run the suite, and does not commit, push, or open a PR.
+
+## Choosing the head and the executors
+
+The head is the most intelligent model available to the user, whatever the provider, and it is never downgraded to save money.
+The executor is the cheapest model that does the task well, and the head picks it per task, not per role:
+
+| Task | Tier | Example |
+|---|---|---|
+| Mechanical: PR text, commit fixup, rename, one log line | cheapest reliable, low effort | Haiku-class, DeepSeek Flash-class |
+| Well-specified implementation, single file, decision written in the brief | cheap, high effort | Haiku-class or Sonnet-class |
+| Multi-file implementation, cross-package contract, migration | mid, high effort | Sonnet-class |
+| Ambiguous diagnosis, security review, final close with the PR | strongest below the head | Sonnet-class, or the best below Opus |
+
+The executor may come from the head's provider or from another one:
+- an Opus 5.5 head launches Sonnet for a multi-file implementation and Haiku for mechanical work;
+- an Opus 5.5 head launches DeepSeek V4.1 Flash on opencode for a well-specified implementation.
+
+Provider and model are always passed together and taken from the provider's own list, confirmed with one trivial launch before the wave.
+A pair that fails stops the wave and is reported; the head never falls back to its own model.
+When the request names the models, the head uses them and does not switch on its own.
 
 ## Why
 
-The expensive model costs more and burns context fast when it receives code and command output.
+The head model costs more and burns context fast when it receives code and command output.
 A large job gets lost when an agent gets stuck in the middle, so it is split into small commits with a push.
 A well-instructed cheap executor delivers well when the decision already comes written in the brief.
 Independent verification found a defect in every real round, including in already merged code.
@@ -18,7 +39,7 @@ Independent verification found a defect in every real round, including in alread
 | File | What it is for |
 |---|---|
 | `SKILL.md` | Behavior rules for the main session, roles, waves, and rules for each turn. |
-| `templates/context.md` | Single round context, with the decision, contracts, facts, and fixed rules. |
+| `templates/context.md` | Single round context, with the decision, the models of the round, contracts, facts, and fixed rules. |
 | `templates/agent-task.md` | Short prompt sent to each agent, pointing to the context and the brief. |
 | `templates/brief-implementation.md` | Implementation brief, used for the foundation and the parallel packages. |
 | `templates/brief-tester.md` | Independent test brief, done from the outside against the written decision. |
@@ -31,10 +52,10 @@ Independent verification found a defect in every real round, including in alread
 
 ## How to use
 
-1. The user asks for the orchestration and says which models to use.
-2. Copy `templates/context.md` to the working folder outside the repository and fill it in.
+1. The user asks for the orchestration and says which models to use, or leaves the choice to the head.
+2. Copy `templates/context.md` to the working folder outside the repository and fill it in, including the models of the round.
 3. For each agent, write a brief from the right template and send `templates/agent-task.md` as the short prompt, pointing to the brief and the context.
-   Launch each agent in its own worktree, with the model explicit and recording its ID, as in section 11 of `SKILL.md`.
+   Launch each agent in its own worktree, with provider and model explicit and recording its ID, as in sections 1 and 11 of `SKILL.md`.
 4. Launch the waves in the order of the "Waves" section of `SKILL.md`.
 5. Run the independent verification before calling the delivery done.
 6. Launch the corrections, split by theme.
@@ -103,6 +124,6 @@ At the end: "Delivered in three items, with one real-environment pending item th
 ## Limits
 
 The skill does not replace human review.
-It depends on cheap models capable of following a well-written brief.
+It depends on the head model being the most intelligent of the round and on executors capable of following a well-written brief.
 It does not validate in a real environment by itself, and that step stays with whoever delivers.
 `report.py` only records and aggregates: it does not decide or fix anything, and the friction it shows still needs human reading.

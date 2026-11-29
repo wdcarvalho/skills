@@ -29,7 +29,7 @@ KEYS = frozenset(("target", "ref", "obstacle", "workaround", "severity"))
 STRIP_CHARS = "*_`~" + string.whitespace
 
 RUN_FIELDS = (
-    "parent_run", "role", "model", "task", "repo", "branch", "base", "commit_sha",
+    "parent_run", "role", "provider", "model", "task", "repo", "branch", "base", "commit_sha",
     "pr_url", "status", "summary", "assumptions", "workarounds", "verification",
     "pending", "raw_report",
 )
@@ -84,6 +84,7 @@ CREATE TABLE IF NOT EXISTS runs (
     created_at TEXT NOT NULL,
     parent_run TEXT,
     role TEXT,
+    provider TEXT,
     model TEXT,
     task TEXT,
     repo TEXT,
@@ -104,6 +105,7 @@ CREATE TABLE IF NOT EXISTS harness_feedback (
     run_id TEXT NOT NULL REFERENCES runs(id),
     created_at TEXT NOT NULL,
     role TEXT,
+    provider TEXT,
     model TEXT,
     repo TEXT,
     target TEXT NOT NULL,
@@ -268,7 +270,17 @@ def connect(path=None):
     conn = sqlite3.connect(path)
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
+    migrate(conn)
     return conn
+
+
+def migrate(conn):
+    # Older databases predate the provider column; adding it is additive and keeps every run.
+    for table in ("runs", "harness_feedback"):
+        columns = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
+        if "provider" not in columns:
+            with conn:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN provider TEXT")
 
 
 def _as_text(value):
@@ -304,7 +316,7 @@ def add_run(conn, data, now=None):
 def add_feedback(conn, run_id, text, now=None, enabled=True):
     if not enabled:
         return 0
-    run = conn.execute("SELECT role, model, repo FROM runs WHERE id = ?", (run_id,)).fetchone()
+    run = conn.execute("SELECT role, provider, model, repo FROM runs WHERE id = ?", (run_id,)).fetchone()
     if run is None:
         raise ValueError(f"run not found: {run_id}")
     items = parse_feedback(text)
@@ -312,11 +324,12 @@ def add_feedback(conn, run_id, text, now=None, enabled=True):
     with conn:
         for item in items:
             conn.execute(
-                "INSERT INTO harness_feedback (run_id, created_at, role, model, repo, target, ref, obstacle,"
-                " workaround, severity, fingerprint, raw_block) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO harness_feedback (run_id, created_at, role, provider, model, repo, target, ref, obstacle,"
+                " workaround, severity, fingerprint, raw_block) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
-                    run_id, created_at, run["role"], run["model"], run["repo"], item["target"], item["ref"],
-                    item["obstacle"], item["workaround"], item["severity"], item["fingerprint"], item["raw_block"],
+                    run_id, created_at, run["role"], run["provider"], run["model"], run["repo"], item["target"],
+                    item["ref"], item["obstacle"], item["workaround"], item["severity"], item["fingerprint"],
+                    item["raw_block"],
                 ),
             )
     return len(items)
@@ -380,7 +393,7 @@ def mark_fixed(conn, fp, ref):
 
 def list_runs(conn, limit=20):
     return conn.execute(
-        "SELECT id, created_at, role, model, status, task, pr_url FROM runs"
+        "SELECT id, created_at, role, provider, model, status, task, pr_url FROM runs"
         " ORDER BY created_at DESC, id DESC LIMIT ?",
         (max(limit, 0),),
     ).fetchall()
@@ -476,8 +489,9 @@ def _dispatch(conn, args, stdin, stdout):
         return 0
     for row in list_runs(conn, args.limit):
         task = (row["task"] or "").replace("\n", " ")[:60]
+        model = f"{row['provider'] or '-'}/{row['model'] or '-'}" if (row["provider"] or row["model"]) else "-"
         print(
-            f"{row['id']} {row['created_at']} {row['role'] or '-'} {row['model'] or '-'}"
+            f"{row['id']} {row['created_at']} {row['role'] or '-'} {model}"
             f" {row['status'] or '-'} {task} {row['pr_url'] or '-'}",
             file=stdout,
         )

@@ -6,6 +6,16 @@ This file applies to every agent in the round and is the only source of the shar
 
 <the result the user asked for, in one sentence>
 
+## Models of the round
+
+- Head: `<provider>/<model>`, the most intelligent of the round; it decides and never implements.
+- Implementation: `<provider>/<model>`, tier `<cheap|mid|strong>`, chosen because <task difficulty>.
+- Review and close: `<provider>/<model>`, tier `<strong>`.
+- Mechanical work, such as PR text and a commit fixup: `<provider>/<model>`, low effort.
+- The pair comes from the provider's own list and is confirmed before the first launch.
+- The executor may be of another provider than the head; the head records which one and why.
+- A task that outgrows its tier comes back with `needs decision`, and the head relaunches that item one tier up.
+
 ## Decision already made
 
 <the final behavior chosen, with no open alternative>
