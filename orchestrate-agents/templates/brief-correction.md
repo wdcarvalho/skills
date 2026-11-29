@@ -1,0 +1,38 @@
+# Correction brief: <theme>
+
+Fix on top of commit <sha>, bringing the branch before you start.
+Read in this order: <context>, <list of findings with the decided rule>, <this brief>.
+Your files: <list>.
+Do not touch a file owned by another fixer working on the same theme next to you.
+
+## Findings and decided rule
+
+- Finding <n>: <proof, file, and line>.
+  Rule: <required final behavior>.
+  Acceptance: <test that proves the fix>.
+- Finding <n>: <proof, file, and line>.
+  Rule: <required final behavior>.
+  Acceptance: <test that proves the fix>.
+
+## Order of work
+
+1. Apply the verifier's test patch at <patch path> and run it.
+2. Invert the test that passes by asserting the wrong behavior, before fixing the product.
+3. Fix the product until the test is green.
+4. Run the full verification: <commands, in order>.
+
+## Limits
+
+- Do not weaken a test: removing an assertion, loosening an expectation, or marking a test as skipped is forbidden.
+- Adjust the scenario that changed due to a new rule and list that adjustment in the answer.
+- Do not refactor outside the finding's scope.
+- Do not write personal data or secrets in a log, answer, or report.
+- Never print a token.
+- Make one commit per item and push without force.
+- Do not merge.
+
+## Delivery
+
+Full report at <report path>, with the "Pending" and "Findings" sections.
+Harness friction: follow the "Harness feedback" section of the context, when it exists.
+Final answer in at most 10 lines and, on the last one, branch <name>, commit <sha>, push <ok or rejected>.

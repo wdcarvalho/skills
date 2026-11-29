@@ -11,66 +11,68 @@ import unicodedata
 import uuid
 from datetime import datetime, timedelta, timezone
 
-DEFAULT_DB = os.path.join("~", ".orquestrar-agentes", "runs.sqlite")
-ENV_FLAG = "ORQUESTRAR_HARNESS_FEEDBACK"
+DEFAULT_DB = os.path.join("~", ".orchestrate-agents", "runs.sqlite")
+ENV_FLAG = "ORCHESTRATE_HARNESS_FEEDBACK"
+LEGACY_ENV_FLAG = "ORQUESTRAR_HARNESS_FEEDBACK"
 
-ALVOS = ("skill", "template", "ferramenta", "sandbox", "config", "contrato-saida", "outro")
-SEVERIDADES = ("travou", "contornou-caro", "contornou-barato")
-SEVERITY_WEIGHT = {"travou": 3, "contornou-caro": 2, "contornou-barato": 1}
+TARGETS = ("skill", "template", "tool", "sandbox", "config", "output-contract", "other")
+SEVERITIES = ("blocked", "costly-workaround", "cheap-workaround")
+SEVERITY_WEIGHT = {"blocked": 3, "costly-workaround": 2, "cheap-workaround": 1}
 
 OPEN_MARK = "HARNESS_FEEDBACK"
-CLOSE_MARK = "FIM_HARNESS_FEEDBACK"
+CLOSE_MARK = "END_HARNESS_FEEDBACK"
 MAX_BLOCKS = 3
 LIMIT_TEXT = 300
 LIMIT_REF = 120
 FINGERPRINT_SIZE = 12
-KEYS = frozenset(("alvo", "ref", "obstaculo", "contorno", "severidade"))
+KEYS = frozenset(("target", "ref", "obstacle", "workaround", "severity"))
 STRIP_CHARS = "*_`~" + string.whitespace
 
 RUN_FIELDS = (
-    "parent_run", "papel", "modelo", "task", "repo", "branch", "base", "commit_sha",
+    "parent_run", "role", "provider", "model", "task", "repo", "branch", "base", "commit_sha",
     "pr_url", "status", "summary", "assumptions", "workarounds", "verification",
     "pending", "raw_report",
 )
 MASKED_RUN_FIELDS = ("task", "summary", "assumptions", "workarounds", "verification", "pending", "raw_report")
 
 MARKERS = {
-    "email": "[e-mail omitido]",
-    "cnpj": "[CNPJ omitido]",
-    "cpf": "[CPF omitido]",
-    "cartao": "[cartão omitido]",
-    "telefone": "[telefone omitido]",
-    "bancario": "[dado bancário omitido]",
-    "segredo": "[segredo omitido]",
+    "email": "[email omitted]",
+    "cnpj": "[CNPJ omitted]",
+    "cpf": "[CPF omitted]",
+    "card": "[card omitted]",
+    "phone": "[phone omitted]",
+    "bank": "[bank details omitted]",
+    "secret": "[secret omitted]",
 }
 
-# Quantificadores sempre limitados: com `+` solto uma linha longa sem "@" faria o regex custar O(n^2).
+# Quantifiers are always bounded: with a loose `+`, a long line without "@" would make the regex cost O(n^2).
 PERSONAL_DATA = (
     (re.compile(r"[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){1,8}"), MARKERS["email"]),
     (re.compile(r"\b\d{2}[.-]?\d{3}[.-]?\d{3}[/.-]?\d{4}[.-]?\d{2}\b"), MARKERS["cnpj"]),
     (re.compile(r"\b\d{3}[.-]?\d{3}[.-]?\d{3}[.-]?\d{2}\b"), MARKERS["cpf"]),
-    (re.compile(r"\b(?:(?:\d{4}[ -]){4}\d{1,3}|(?:\d{4}[ -]){3}\d{1,4})\b"), MARKERS["cartao"]),
-    (re.compile(r"(?:\+55\s?)?\(\d{2}\)\s?9?\d{4}-?\d{4}\b"), MARKERS["telefone"]),
-    (re.compile(r"(?:\+55[ -]?)?\b[1-9]{2}[ -]?9?\d{4}[ -]?\d{4}\b"), MARKERS["telefone"]),
-    (re.compile(r"\b9\d{4}-\d{4}\b"), MARKERS["telefone"]),
+    (re.compile(r"\b(?:(?:\d{4}[ -]){4}\d{1,3}|(?:\d{4}[ -]){3}\d{1,4})\b"), MARKERS["card"]),
+    (re.compile(r"(?:\+55\s?)?\(\d{2}\)\s?9?\d{4}-?\d{4}\b"), MARKERS["phone"]),
+    (re.compile(r"(?:\+55[ -]?)?\b[1-9]{2}[ -]?9?\d{4}[ -]?\d{4}\b"), MARKERS["phone"]),
+    (re.compile(r"\b9\d{4}-\d{4}\b"), MARKERS["phone"]),
     (
         re.compile(
-            r"\b(?:agência|agencia|ag\.|conta|c/c|cc)[ \t]{0,2}(?:(?::|nº)[ \t]{0,2})?\d{1,8}(?:-[\dXx])?\b",
+            r"\b(?:agência|agencia|ag\.|conta|c/c|cc|account|acct)[ \t]{0,2}"
+            r"(?:(?::|nº|no\.)[ \t]{0,2})?\d{1,8}(?:-[\dXx])?\b",
             re.IGNORECASE,
         ),
-        MARKERS["bancario"],
+        MARKERS["bank"],
     ),
-    (re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}"), MARKERS["segredo"]),
-    (re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}"), MARKERS["segredo"]),
-    (re.compile(r"\bAKIA[0-9A-Z]{16}\b"), MARKERS["segredo"]),
-    (re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}"), MARKERS["segredo"]),
-    (re.compile(r"\bsk-[A-Za-z0-9_-]{20,}"), MARKERS["segredo"]),
-    (re.compile(r"\blin_api_[A-Za-z0-9]{20,}"), MARKERS["segredo"]),
-    (re.compile(r"\bBearer\s+[A-Za-z0-9._~+/-]{16,}=*", re.IGNORECASE), "Bearer " + MARKERS["segredo"]),
-    (re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"), MARKERS["segredo"]),
+    (re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}"), MARKERS["secret"]),
+    (re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}"), MARKERS["secret"]),
+    (re.compile(r"\bAKIA[0-9A-Z]{16}\b"), MARKERS["secret"]),
+    (re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}"), MARKERS["secret"]),
+    (re.compile(r"\bsk-[A-Za-z0-9_-]{20,}"), MARKERS["secret"]),
+    (re.compile(r"\blin_api_[A-Za-z0-9]{20,}"), MARKERS["secret"]),
+    (re.compile(r"\bBearer\s+[A-Za-z0-9._~+/-]{16,}=*", re.IGNORECASE), "Bearer " + MARKERS["secret"]),
+    (re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"), MARKERS["secret"]),
 )
 
-# UUID e SHA completo ficam de fora da máscara: corrompê-los quebra a correlação entre run, branch e PR.
+# UUIDs and full SHAs stay out of the mask: corrupting them breaks the link between run, branch, and PR.
 IDENTIFIER = re.compile(
     r"(\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b|\b[0-9a-f]{40}\b)",
     re.IGNORECASE,
@@ -81,8 +83,9 @@ CREATE TABLE IF NOT EXISTS runs (
     id TEXT PRIMARY KEY,
     created_at TEXT NOT NULL,
     parent_run TEXT,
-    papel TEXT,
-    modelo TEXT,
+    role TEXT,
+    provider TEXT,
+    model TEXT,
     task TEXT,
     repo TEXT,
     branch TEXT,
@@ -101,14 +104,15 @@ CREATE TABLE IF NOT EXISTS harness_feedback (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     run_id TEXT NOT NULL REFERENCES runs(id),
     created_at TEXT NOT NULL,
-    papel TEXT,
-    modelo TEXT,
+    role TEXT,
+    provider TEXT,
+    model TEXT,
     repo TEXT,
-    alvo TEXT NOT NULL,
+    target TEXT NOT NULL,
     ref TEXT,
-    obstaculo TEXT NOT NULL,
-    contorno TEXT,
-    severidade TEXT NOT NULL,
+    obstacle TEXT NOT NULL,
+    workaround TEXT,
+    severity TEXT NOT NULL,
     fingerprint TEXT NOT NULL,
     raw_block TEXT,
     status TEXT NOT NULL DEFAULT 'open',
@@ -122,7 +126,10 @@ CREATE INDEX IF NOT EXISTS idx_harness_feedback_status ON harness_feedback(statu
 
 def harness_feedback_enabled(environ=None):
     environ = os.environ if environ is None else environ
-    return str(environ.get(ENV_FLAG, "1")).strip().lower() not in ("0", "false", "off", "no")
+    value = environ.get(ENV_FLAG)
+    if value is None:
+        value = environ.get(LEGACY_ENV_FLAG, "1")
+    return str(value).strip().lower() not in ("0", "false", "off", "no")
 
 
 def mask(text):
@@ -159,8 +166,8 @@ def normalize(text):
     return plain.strip()
 
 
-def fingerprint(alvo, ref, obstaculo):
-    digest = hashlib.sha256(f"{alvo}|{normalize(ref)}|{normalize(obstaculo)}".encode("utf-8")).hexdigest()
+def fingerprint(target, ref, obstacle):
+    digest = hashlib.sha256(f"{target}|{normalize(ref)}|{normalize(obstacle)}".encode("utf-8")).hexdigest()
     return digest[:FINGERPRINT_SIZE]
 
 
@@ -181,35 +188,35 @@ def _read_fields(lines):
     return fields
 
 
-def _render_block(alvo, ref, obstaculo, contorno, severidade):
-    lines = [OPEN_MARK, f"alvo: {alvo}"]
+def _render_block(target, ref, obstacle, workaround, severity):
+    lines = [OPEN_MARK, f"target: {target}"]
     if ref:
         lines.append(f"ref: {ref}")
-    lines.append(f"obstaculo: {obstaculo}")
-    if contorno:
-        lines.append(f"contorno: {contorno}")
-    lines.extend((f"severidade: {severidade}", CLOSE_MARK))
+    lines.append(f"obstacle: {obstacle}")
+    if workaround:
+        lines.append(f"workaround: {workaround}")
+    lines.extend((f"severity: {severity}", CLOSE_MARK))
     return "\n".join(lines)
 
 
 def _build(lines):
     fields = _read_fields(lines)
-    alvo = fields.get("alvo", "").strip().lower()
-    severidade = fields.get("severidade", "").strip().lower()
-    raw_obstaculo = fields.get("obstaculo", "")
-    if alvo not in ALVOS or severidade not in SEVERIDADES or raw_obstaculo == "":
+    target = fields.get("target", "").strip().lower()
+    severity = fields.get("severity", "").strip().lower()
+    raw_obstacle = fields.get("obstacle", "")
+    if target not in TARGETS or severity not in SEVERITIES or raw_obstacle == "":
         return None
     ref = truncate(mask(fields.get("ref", "")), LIMIT_REF)
-    obstaculo = truncate(mask(raw_obstaculo), LIMIT_TEXT)
-    contorno = truncate(mask(fields.get("contorno", "")), LIMIT_TEXT)
+    obstacle = truncate(mask(raw_obstacle), LIMIT_TEXT)
+    workaround = truncate(mask(fields.get("workaround", "")), LIMIT_TEXT)
     return {
-        "alvo": alvo,
+        "target": target,
         "ref": ref,
-        "obstaculo": obstaculo,
-        "contorno": contorno,
-        "severidade": severidade,
-        "fingerprint": fingerprint(alvo, ref, obstaculo),
-        "raw_block": _render_block(alvo, ref, obstaculo, contorno, severidade),
+        "obstacle": obstacle,
+        "workaround": workaround,
+        "severity": severity,
+        "fingerprint": fingerprint(target, ref, obstacle),
+        "raw_block": _render_block(target, ref, obstacle, workaround, severity),
     }
 
 
@@ -240,7 +247,7 @@ def _parse(text):
 
 
 def parse_feedback(text):
-    # O parser roda sobre saída de agente: qualquer entrada estranha vira lista vazia, nunca exceção.
+    # The parser runs over agent output: any strange input becomes an empty list, never an exception.
     try:
         return _parse(text)
     except Exception:
@@ -263,7 +270,17 @@ def connect(path=None):
     conn = sqlite3.connect(path)
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
+    migrate(conn)
     return conn
+
+
+def migrate(conn):
+    # Older databases predate the provider column; adding it is additive and keeps every run.
+    for table in ("runs", "harness_feedback"):
+        columns = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
+        if "provider" not in columns:
+            with conn:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN provider TEXT")
 
 
 def _as_text(value):
@@ -278,7 +295,7 @@ def _as_text(value):
 
 def add_run(conn, data, now=None):
     if not isinstance(data, dict):
-        raise ValueError("add-run espera um objeto JSON")
+        raise ValueError("add-run expects a JSON object")
     run_id = _as_text(data.get("id")) or uuid.uuid4().hex[:12]
     values = {}
     for field in RUN_FIELDS:
@@ -299,19 +316,20 @@ def add_run(conn, data, now=None):
 def add_feedback(conn, run_id, text, now=None, enabled=True):
     if not enabled:
         return 0
-    run = conn.execute("SELECT papel, modelo, repo FROM runs WHERE id = ?", (run_id,)).fetchone()
+    run = conn.execute("SELECT role, provider, model, repo FROM runs WHERE id = ?", (run_id,)).fetchone()
     if run is None:
-        raise ValueError(f"run não encontrado: {run_id}")
+        raise ValueError(f"run not found: {run_id}")
     items = parse_feedback(text)
     created_at = now or _now()
     with conn:
         for item in items:
             conn.execute(
-                "INSERT INTO harness_feedback (run_id, created_at, papel, modelo, repo, alvo, ref, obstaculo,"
-                " contorno, severidade, fingerprint, raw_block) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO harness_feedback (run_id, created_at, role, provider, model, repo, target, ref, obstacle,"
+                " workaround, severity, fingerprint, raw_block) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
-                    run_id, created_at, run["papel"], run["modelo"], run["repo"], item["alvo"], item["ref"],
-                    item["obstaculo"], item["contorno"], item["severidade"], item["fingerprint"], item["raw_block"],
+                    run_id, created_at, run["role"], run["provider"], run["model"], run["repo"], item["target"],
+                    item["ref"], item["obstacle"], item["workaround"], item["severity"], item["fingerprint"],
+                    item["raw_block"],
                 ),
             )
     return len(items)
@@ -320,16 +338,16 @@ def add_feedback(conn, run_id, text, now=None, enabled=True):
 def parse_since(value):
     match = re.fullmatch(r"([0-9]{1,4})([hdw])", value.strip().lower())
     if match is None:
-        raise ValueError("--since espera um número seguido de h, d ou w, por exemplo 30d")
+        raise ValueError("--since expects a number followed by h, d, or w, for example 30d")
     unit = {"h": "hours", "d": "days", "w": "weeks"}[match.group(2)]
     return timedelta(**{unit: int(match.group(1))})
 
 
-def atritos(conn, since="30d", top=20, now=None):
+def frictions(conn, since="30d", top=20, now=None):
     current = now or datetime.now(timezone.utc)
     cutoff = (current - parse_since(since)).strftime("%Y-%m-%dT%H:%M:%SZ")
     rows = conn.execute(
-        "SELECT fingerprint, alvo, ref, severidade, run_id, status FROM harness_feedback"
+        "SELECT fingerprint, target, ref, severity, run_id, status FROM harness_feedback"
         " WHERE created_at >= ? ORDER BY created_at, id",
         (cutoff,),
     ).fetchall()
@@ -339,19 +357,19 @@ def atritos(conn, since="30d", top=20, now=None):
         if group is None:
             group = groups[row["fingerprint"]] = {
                 "fingerprint": row["fingerprint"],
-                "alvo": row["alvo"],
+                "target": row["target"],
                 "ref": row["ref"],
-                "severidade": row["severidade"],
+                "severity": row["severity"],
                 "total": 0,
                 "runs": set(),
-                "ultimo_run": row["run_id"],
+                "last_run": row["run_id"],
                 "status": row["status"],
             }
         group["total"] += 1
         group["runs"].add(row["run_id"])
-        group["ultimo_run"] = row["run_id"]
-        if SEVERITY_WEIGHT[row["severidade"]] > SEVERITY_WEIGHT[group["severidade"]]:
-            group["severidade"] = row["severidade"]
+        group["last_run"] = row["run_id"]
+        if SEVERITY_WEIGHT[row["severity"]] > SEVERITY_WEIGHT[group["severity"]]:
+            group["severity"] = row["severity"]
         if row["status"] == "open":
             group["status"] = "open"
     ordered = sorted(groups.values(), key=lambda group: (-group["total"], group["fingerprint"]))
@@ -363,7 +381,7 @@ def atritos(conn, since="30d", top=20, now=None):
 
 def mark_fixed(conn, fp, ref):
     if re.fullmatch(r"[0-9a-f]{12}", fp) is None:
-        raise ValueError("fingerprint inválido: esperado 12 caracteres hexadecimais")
+        raise ValueError("invalid fingerprint: expected 12 hexadecimal characters")
     fix_ref = truncate(mask(ref), LIMIT_REF)
     with conn:
         cursor = conn.execute(
@@ -375,7 +393,7 @@ def mark_fixed(conn, fp, ref):
 
 def list_runs(conn, limit=20):
     return conn.execute(
-        "SELECT id, created_at, papel, modelo, status, task, pr_url FROM runs"
+        "SELECT id, created_at, role, provider, model, status, task, pr_url FROM runs"
         " ORDER BY created_at DESC, id DESC LIMIT ?",
         (max(limit, 0),),
     ).fetchall()
@@ -389,30 +407,30 @@ def _read_input(path, stdin):
 
 
 def _build_parser():
-    parser = argparse.ArgumentParser(prog="report.py", description="Registro de runs e atritos do harness.")
-    parser.add_argument("--db", default=None, help=f"caminho do banco SQLite (padrão: {DEFAULT_DB})")
+    parser = argparse.ArgumentParser(prog="report.py", description="Run and harness friction log.")
+    parser.add_argument("--db", default=None, help=f"SQLite database path (default: {DEFAULT_DB})")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    sub.add_parser("init", help="cria o banco e as tabelas")
+    sub.add_parser("init", help="create the database and the tables")
 
-    p_run = sub.add_parser("add-run", help="registra um run a partir de um JSON")
-    p_run.add_argument("--file", default=None, help="arquivo JSON; sem ele lê o stdin")
+    p_run = sub.add_parser("add-run", help="record a run from JSON")
+    p_run.add_argument("--file", default=None, help="JSON file; without it, reads stdin")
 
-    p_fb = sub.add_parser("add-feedback", help="extrai blocos HARNESS_FEEDBACK de um relatório")
-    p_fb.add_argument("--run", required=True, help="id do run já registrado")
-    p_fb.add_argument("--file", default=None, help="relatório ou saída do agente; sem ele lê o stdin")
-    p_fb.add_argument("--no-harness-feedback", action="store_true", help="ignora o bloco, sem erro")
+    p_fb = sub.add_parser("add-feedback", help="extract HARNESS_FEEDBACK blocks from a report")
+    p_fb.add_argument("--run", required=True, help="id of an already recorded run")
+    p_fb.add_argument("--file", default=None, help="report or agent output; without it, reads stdin")
+    p_fb.add_argument("--no-harness-feedback", action="store_true", help="ignore the block, without an error")
 
-    p_at = sub.add_parser("atritos", help="agrupa os atritos por fingerprint")
+    p_at = sub.add_parser("frictions", help="group frictions by fingerprint")
     p_at.add_argument("--since", default="30d")
     p_at.add_argument("--top", type=int, default=20)
     p_at.add_argument("--json", action="store_true")
 
-    p_fix = sub.add_parser("mark-fixed", help="marca um fingerprint como corrigido")
+    p_fix = sub.add_parser("mark-fixed", help="mark a fingerprint as fixed")
     p_fix.add_argument("fingerprint")
-    p_fix.add_argument("--ref", required=True, help="PR ou commit da correção")
+    p_fix.add_argument("--ref", required=True, help="PR or commit of the fix")
 
-    p_list = sub.add_parser("list-runs", help="lista os runs mais recentes")
+    p_list = sub.add_parser("list-runs", help="list the most recent runs")
     p_list.add_argument("--limit", type=int, default=20)
     return parser
 
@@ -424,7 +442,7 @@ def main(argv=None, environ=None, stdin=None, stdout=None, stderr=None):
     args = _build_parser().parse_args(argv)
     try:
         if args.command == "add-feedback" and (args.no_harness_feedback or not harness_feedback_enabled(environ)):
-            print("harness_feedback desligado: 0 blocos registrados", file=stdout)
+            print("harness_feedback off: 0 blocks recorded", file=stdout)
             return 0
         conn = connect(args.db)
         try:
@@ -432,7 +450,7 @@ def main(argv=None, environ=None, stdin=None, stdout=None, stderr=None):
         finally:
             conn.close()
     except (sqlite3.Error, OSError, ValueError) as error:
-        print(f"erro: {error}", file=stderr)
+        print(f"error: {error}", file=stderr)
         return 1
 
 
@@ -444,35 +462,36 @@ def _dispatch(conn, args, stdin, stdout):
         try:
             data = json.loads(_read_input(args.file, stdin))
         except json.JSONDecodeError as error:
-            raise ValueError(f"JSON inválido: {error.msg}") from error
+            raise ValueError(f"invalid JSON: {error.msg}") from error
         print(add_run(conn, data), file=stdout)
         return 0
     if args.command == "add-feedback":
         count = add_feedback(conn, args.run, _read_input(args.file, stdin))
-        print(f"{count} blocos registrados", file=stdout)
+        print(f"{count} blocks recorded", file=stdout)
         return 0
-    if args.command == "atritos":
-        groups = atritos(conn, args.since, args.top)
+    if args.command == "frictions":
+        groups = frictions(conn, args.since, args.top)
         if args.json:
             print(json.dumps(groups, ensure_ascii=False, indent=2), file=stdout)
             return 0
         for group in groups:
             print(
-                f"{group['fingerprint']} total={group['total']} runs={group['runs']} {group['severidade']}"
-                f" {group['alvo']} {group['status']} ref={group['ref'] or '-'} ultimo_run={group['ultimo_run']}",
+                f"{group['fingerprint']} total={group['total']} runs={group['runs']} {group['severity']}"
+                f" {group['target']} {group['status']} ref={group['ref'] or '-'} last_run={group['last_run']}",
                 file=stdout,
             )
         return 0
     if args.command == "mark-fixed":
         count = mark_fixed(conn, args.fingerprint, args.ref)
         if count == 0:
-            raise ValueError(f"nenhum atrito aberto com o fingerprint {args.fingerprint}")
-        print(f"{count} atritos marcados como corrigidos", file=stdout)
+            raise ValueError(f"no open friction with fingerprint {args.fingerprint}")
+        print(f"{count} frictions marked as fixed", file=stdout)
         return 0
     for row in list_runs(conn, args.limit):
         task = (row["task"] or "").replace("\n", " ")[:60]
+        model = f"{row['provider'] or '-'}/{row['model'] or '-'}" if (row["provider"] or row["model"]) else "-"
         print(
-            f"{row['id']} {row['created_at']} {row['papel'] or '-'} {row['modelo'] or '-'}"
+            f"{row['id']} {row['created_at']} {row['role'] or '-'} {model}"
             f" {row['status'] or '-'} {task} {row['pr_url'] or '-'}",
             file=stdout,
         )

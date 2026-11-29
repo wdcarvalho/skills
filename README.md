@@ -1,40 +1,40 @@
 # Skills
 
-Skills para agentes de código, escritas em português e pensadas para rodar em Claude Code e OpenCode.
+Skills for coding agents, written in English and meant to run in Claude Code and OpenCode.
 
-Cada pasta na raiz é uma skill: um `SKILL.md` com o comportamento e os arquivos de apoio que ela referencia.
+Each folder at the root is a skill: a `SKILL.md` with the behavior and the supporting files it references.
 
-## Conteúdo
+## Contents
 
-| Skill | Para que serve |
+| Skill | What it is for |
 |---|---|
-| [`orquestrar-agentes`](orquestrar-agentes/) | Divide um trabalho grande em ondas: fatos, fundação, pacotes paralelos, verificação independente, correção e fecho com PR. A sessão principal planeja e decide; agentes mais baratos executam. |
+| [`orchestrate-agents`](orchestrate-agents/) | Splits a large job into waves: facts, foundation, parallel packages, independent verification, correction, and a close with a PR. The main session plans and decides; cheaper agents execute. |
 
-## Instalação
+## Installation
 
-Copie a pasta da skill para o diretório de skills do agente.
+Copy the skill folder into the agent's skills directory.
 
-Para todos os projetos:
+For all projects:
 
 ```bash
-cp -r orquestrar-agentes ~/.claude/skills/
+cp -r orchestrate-agents ~/.claude/skills/
 ```
 
-Só para um projeto:
+For a single project:
 
 ```bash
 mkdir -p .claude/skills
-cp -r orquestrar-agentes .claude/skills/
+cp -r orchestrate-agents .claude/skills/
 ```
 
-O `SKILL.md` traz o frontmatter (`name` e `description`) que o agente usa para decidir quando carregar a skill.
+The `SKILL.md` carries the frontmatter (`name` and `description`) the agent uses to decide when to load the skill.
 
-## Como uma skill é escrita
+## How a skill is written
 
-- `SKILL.md`: comportamento, regras e critérios. É o arquivo que o agente carrega.
-- `README.md`: o que a skill faz, por que existe e como usar.
-- `templates/`: textos prontos que a skill manda copiar e preencher, em vez de reescrever a cada uso.
+- `SKILL.md`: behavior, rules, and criteria. It is the file the agent loads.
+- `README.md`: what the skill does, why it exists, and how to use it.
+- `templates/`: ready-made texts the skill tells the agent to copy and fill in, instead of rewriting them on every use.
 
-## Licença
+## License
 
-Sem licença definida até aqui. Se for reutilizar, abra uma issue para conversar.
+No license set so far. If you want to reuse it, open an issue to talk.
