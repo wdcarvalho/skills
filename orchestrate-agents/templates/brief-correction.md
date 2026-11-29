@@ -14,12 +14,16 @@ Do not touch a file owned by another fixer working on the same theme next to you
   Rule: <required final behavior>.
   Acceptance: <test that proves the fix>.
 
-## Order of work
+## How I would do it
+
+Written by the head as if it were fixing this itself; follow it in this order.
 
 1. Apply the verifier's test patch at <patch path> and run it.
 2. Invert the test that passes by asserting the wrong behavior, before fixing the product.
-3. Fix the product until the test is green.
+3. Fix the product until the test is green: <where I would make the change and why there>. Trap: <the fix that silences the test without honoring the rule>.
 4. Run the full verification: <commands, in order>.
+
+Before trusting the fix, I would check: <the other path where the same rule must hold>.
 
 ## Limits
 

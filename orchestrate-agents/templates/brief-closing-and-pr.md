@@ -12,6 +12,8 @@ Read in this order: <context>, <every brief and report from the round>, <this br
 - Close the small pending items listed in <pending path>.
 - Assemble the final documents from the separate decision files, without losing an item.
 
+Where I, the head, expect this close to break, checked first: <the seam between packages most likely to diverge, and why>.
+
 ## The PR
 
 - Commit what changed in the close, push without force, and open the PR to <base>.

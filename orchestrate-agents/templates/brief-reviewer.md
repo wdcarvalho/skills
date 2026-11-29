@@ -18,6 +18,15 @@ Rules of the theme that need proof:
 - <specific risk of the theme, with the file and the function to look at>
 - <input surface that arrives without validation>
 
+## How I would review it
+
+Written by the head as if it were reviewing this itself; follow it in this order.
+
+1. <where I would look first>: <why the defect is most likely there>.
+2. <next place>: <why>.
+
+Signal that would make me dig deeper: <the smell that usually hides a defect in this change>.
+
 ## Required proof
 
 Every finding needs proof: a short test or the exact path with file and line.

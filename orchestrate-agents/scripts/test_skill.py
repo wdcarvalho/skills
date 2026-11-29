@@ -81,6 +81,27 @@ class SkillModelPolicyTest(unittest.TestCase):
         self.assertIn("needs decision", self.task)
         self.assertIn("more than your model or your tools can do", self.task)
 
+    def test_head_writes_the_brief_as_the_doer(self):
+        brief = section(self.skill, "3. Writing the brief")
+        self.assertIn("### Write it as the one who would do it", brief)
+        self.assertIn("as if you were about to do the task yourself", brief)
+        self.assertIn("only the execution is the executor's", brief)
+        self.assertIn("The executor inherits your reasoning, not your context", brief)
+        self.assertIn("go back to diagnosis instead of delegating the thinking", brief)
+
+    def test_role_briefs_carry_the_heads_plan(self):
+        expected = {
+            "brief-implementation.md": "## How I would do it",
+            "brief-correction.md": "## How I would do it",
+            "brief-tester.md": "## How I would break it",
+            "brief-reviewer.md": "## How I would review it",
+            "brief-closing-and-pr.md": "Where I, the head, expect this close to break",
+        }
+        for name, heading in expected.items():
+            with self.subTest(template=name):
+                self.assertIn(heading, read("templates", name))
+        self.assertIn('"How I would do it"', self.task)
+
     def test_readme_documents_the_choice(self):
         self.assertIn("## Choosing the head and the executors", self.readme)
         self.assertIn("DeepSeek V4.1 Flash", self.readme)
