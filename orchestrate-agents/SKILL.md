@@ -248,8 +248,27 @@ python3 scripts/report.py add-feedback --run <id> --file <report>
 `run.json` carries at least `role`, `provider`, `model`, and `status`, with the pair chosen in section 1, so the choice of each round stays auditable in `list-runs`.
 `run.json` also carries `criteria_met` as `n/m`, the criteria of the quality gate the head marked met over the total, and the field is optional.
 `run.json` also carries `item`, `attempt`, and `escalated`: the short label of the work item, the attempt number with `1` for the first try, and whether the item went one tier up, as in section 1.
+Record the executor usage in the same call with `--usage-thread <threadId>`:
+
+```
+python3 scripts/report.py add-run --usage-thread <threadId> < run.json
+```
+
+`--usage-thread` resolves the opencode session behind the T3 thread, opens `opencode.db` read-only, and stores the token counts in `usage_json`.
+Run `python3 scripts/usage.py executor --thread <threadId>` to see the same usage before recording it.
+Tokens are the primary metric.
+The dollar cost of the executor is synthetic when opencode reports zero: `cost_source` says `opencode` or `models.dev@<date>`.
+When the source itself fails, the run keeps `cost_source` `not_captured`, and usage is never estimated in silence.
+Only usage columns are read, never conversation content.
 At the end of each round, run `python3 scripts/report.py leverage --since 30d`.
 It prints, per pair of role and model, the runs, the first-pass rate, the average attempts per item, and the escalations, and it is the number that tells whether the table in section 1 is right.
+At the end of the round, record the head as a run of role `head`, with the output of `python3 scripts/usage.py head --session <uuid>` under `usage`.
+`head_basis` is `transcript` when the Claude Code transcript carries the cost, and `rate-table` otherwise.
+Then run `python3 scripts/report.py savings --since 30d --head-model <model>`.
+It prints the executor tokens and cost, the counterfactual at the head price, and the head cost.
+The counterfactual is what the executor tokens would cost at the head price, and the savings subtract both real costs.
+The line says it is an estimate, not realized savings: the head would not spend the same tokens.
+Treat the number as a sanity check of the table in section 1, never as a billing figure.
 
 To see the frictions that repeat the most, run `python3 scripts/report.py frictions --since 30d --top 20`.
 When you fix a friction, mark it with `python3 scripts/report.py mark-fixed <fingerprint> --ref <PR or commit>`.

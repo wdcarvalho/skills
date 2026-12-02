@@ -253,6 +253,28 @@ class SkillLeverageAndHookTest(unittest.TestCase):
         self.assertIn("leverage", self.readme)
         self.assertIn("hooks/pre_delegate.py", self.root_readme)
         self.assertIn("leverage", self.root_readme)
+class SkillUsageAndSavingsTest(unittest.TestCase):
+    def setUp(self):
+        self.skill = read("SKILL.md")
+
+    def test_section_12_captures_usage_per_run(self):
+        feedback = section(self.skill, "12. Harness feedback")
+        self.assertIn("usage.py executor", feedback)
+        self.assertIn("--usage-thread", feedback)
+        self.assertIn("usage_json", feedback)
+        self.assertIn("not_captured", feedback)
+
+    def test_section_12_records_the_head_and_measures_savings(self):
+        feedback = section(self.skill, "12. Harness feedback")
+        self.assertIn("usage.py head", feedback)
+        self.assertIn("role `head`", feedback)
+        self.assertIn("report.py savings", feedback)
+        self.assertIn("estimate, not realized savings", feedback)
+
+    def test_section_12_says_tokens_are_the_primary_metric(self):
+        feedback = section(self.skill, "12. Harness feedback")
+        self.assertIn("Tokens are the primary metric", feedback)
+        self.assertIn("cost_source", feedback)
 
 
 if __name__ == "__main__":
