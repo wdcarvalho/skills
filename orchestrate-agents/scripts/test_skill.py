@@ -107,5 +107,66 @@ class SkillModelPolicyTest(unittest.TestCase):
         self.assertIn("DeepSeek V4.1 Flash", self.readme)
 
 
+class SkillQualityGateTest(unittest.TestCase):
+    def setUp(self):
+        self.skill = read("SKILL.md")
+        self.context = read("templates", "context.md")
+        self.task = read("templates", "agent-task.md")
+
+    def test_brief_carries_quality_criteria(self):
+        brief = section(self.skill, "3. Writing the brief")
+        self.assertIn("quality criteria, numbered Q1, Q2", brief)
+        self.assertIn("reading only the card and the report", brief)
+
+    def test_head_gate_section_exists_and_judges_the_evidence(self):
+        gate = section(self.skill, "5b. Head quality gate")
+        self.assertTrue(gate)
+        self.assertIn("met, unmet, or unverifiable", gate)
+        self.assertIn("Missing evidence counts as unmet", gate)
+
+    def test_gate_relaunches_a_correction_brief(self):
+        gate = section(self.skill, "5b. Head quality gate")
+        self.assertIn("templates/brief-correction.md", gate)
+        self.assertIn("name the failed criterion", gate)
+        self.assertIn("required final state", gate)
+
+    def test_gate_caps_corrections_and_never_fixes_itself(self):
+        gate = section(self.skill, "5b. Head quality gate")
+        self.assertIn("two per item", gate)
+        self.assertIn("one tier up", gate)
+        self.assertIn("never corrects the defect itself", gate)
+        self.assertIn("read-only agents", gate)
+        corrections = section(self.skill, "6. Corrections")
+        self.assertIn("two corrections per item", corrections)
+
+    def test_run_record_documents_criteria_met(self):
+        feedback = section(self.skill, "12. Harness feedback")
+        self.assertIn("criteria_met", feedback)
+
+    def test_every_role_brief_has_the_quality_criteria_section(self):
+        for name in (
+            "brief-implementation.md",
+            "brief-tester.md",
+            "brief-reviewer.md",
+            "brief-correction.md",
+            "brief-closing-and-pr.md",
+        ):
+            with self.subTest(template=name):
+                text = read("templates", name)
+                self.assertIn("## Quality criteria", text)
+                self.assertIn("Q1:", text)
+                self.assertIn("evidence:", text)
+
+    def test_correction_brief_names_the_failed_criterion(self):
+        correction = read("templates", "brief-correction.md")
+        self.assertIn("Failed criterion:", correction)
+        self.assertIn("Missing or contradicting evidence:", correction)
+        self.assertIn("Required final state:", correction)
+
+    def test_card_carries_the_criteria_line(self):
+        self.assertIn("criteria: Q1 ok, Q2 fail", self.context)
+        self.assertIn("criteria", self.task)
+
+
 if __name__ == "__main__":
     unittest.main()

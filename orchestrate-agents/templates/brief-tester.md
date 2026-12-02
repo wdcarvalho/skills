@@ -21,6 +21,13 @@ Written by the head as if it were testing this itself, from the decision and not
 
 Shortcut I would refuse: <the test that passes by mirroring the implementation instead of the rule>.
 
+## Quality criteria
+
+Each criterion is checkable by the head from the card and the report alone, and carries the evidence that proves it.
+
+- Q1: <criterion> - evidence: <file:line, command and short output, screen or URL, artifact path>.
+- Q2: <criterion> - evidence: <file:line, command and short output, screen or URL, artifact path>.
+
 ## Limits
 
 - Do not change the product, neither code nor configuration.
@@ -37,3 +44,4 @@ List the red test caused by a product defect as an expected result, not as your 
 Full report at <report path>, with the "Pending" and "Findings" sections.
 Harness friction: follow the "Harness feedback" section of the context, when it exists.
 Final answer in at most 10 lines and, on the last one, the patch path and the failure count.
+The card carries `criteria: Q1 ok, Q2 fail` with one verdict per criterion of the brief, judged against the evidence in your report, and the report names the evidence for each `ok`.

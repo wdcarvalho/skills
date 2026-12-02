@@ -87,6 +87,7 @@ Bring the problem with measured evidence, the file, and the function.
 Write each item's rule as final testable behavior, with field names, default values, and error codes.
 Never write "improve X".
 List the acceptance criteria per item, including the hostile case and the case that must not change.
+Close the brief with its quality criteria, numbered Q1, Q2, that the head checks by reading only the card and the report, each with the proof it requires.
 Say what not to do: files reserved for another agent, forbidden scope, what not to refactor.
 Give the verification commands in order.
 Define the deliverables and the final answer format, with a line cap and a fixed last line when there is a PR.
@@ -118,6 +119,17 @@ Ask the reviewer for the table of rule, where the code complies, and whether it 
 Have the reviewer look for the rule applied on one path and forgotten on the other, and the same thing done twice.
 Pin the tester and the reviewer to a commit, not to the tip of a branch that still receives commits.
 
+## 5b. Head quality gate
+
+Judge each criterion of the brief against the evidence in the report, never against the executor's own verdict.
+Read only the report section the evidence names, and mark each criterion met, unmet, or unverifiable.
+Missing evidence counts as unmet.
+Launch a correction agent with `templates/brief-correction.md` for every unmet criterion: name the failed criterion, the evidence that is missing or contradicts, and the required final state, and hand the fixer the same criteria.
+Cap corrections at two per item: on the third failure, relaunch that item one tier up, as in section 1, and send it to the user as a pending item when no tier is left.
+The head never corrects the defect itself.
+The gate covers read-only agents too, such as the fact-finding, tester, and reviewer.
+Every card carries a `criteria:` line with one verdict word per criterion, `ok` or `fail`, which is the executor's self-check, and the head's verdict is the one that counts.
+
 ## 6. Corrections
 
 Decide the rule for each correction and do not pass on the raw finding.
@@ -126,6 +138,7 @@ Have the fixer apply the verifier's test patch as proof.
 Invert the test that passes by asserting the wrong behavior before fixing.
 Forbid weakening a test and require listing the scenario that changed due to a new rule.
 Fix the rule in the next brief and tell the fixer when the defect came from one of your briefs.
+Stop at two corrections per item: the third failure goes one tier up or to the user as a pending item, as in section 5b.
 
 ## 7. Work that is not lost
 
@@ -197,6 +210,7 @@ python3 scripts/report.py add-feedback --run <id> --file <report>
 ```
 
 `run.json` carries at least `role`, `provider`, `model`, and `status`, with the pair chosen in section 1, so the choice of each round stays auditable in `list-runs`.
+`run.json` also carries `criteria_met` as `n/m`, the criteria of the quality gate the head marked met over the total, and the field is optional.
 
 To see the frictions that repeat the most, run `python3 scripts/report.py frictions --since 30d --top 20`.
 When you fix a friction, mark it with `python3 scripts/report.py mark-fixed <fingerprint> --ref <PR or commit>`.

@@ -324,6 +324,45 @@ class DatabaseTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("invalid JSON", err)
 
+    def test_add_run_stores_criteria_met(self):
+        self.new_run(id="run-gate", criteria_met="5/6")
+        conn = report.connect(self.path)
+        try:
+            row = conn.execute("SELECT criteria_met FROM runs WHERE id = 'run-gate'").fetchone()
+        finally:
+            conn.close()
+        self.assertEqual(row["criteria_met"], "5/6")
+
+    def test_criteria_met_is_optional(self):
+        self.new_run(id="run-no-gate")
+        conn = report.connect(self.path)
+        try:
+            row = conn.execute("SELECT criteria_met FROM runs WHERE id = 'run-no-gate'").fetchone()
+        finally:
+            conn.close()
+        self.assertIsNone(row["criteria_met"])
+
+    def test_old_database_gains_criteria_met_and_keeps_runs(self):
+        old_schema = (
+            "CREATE TABLE runs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, parent_run TEXT, role TEXT,"
+            " model TEXT, task TEXT, repo TEXT, branch TEXT, base TEXT, commit_sha TEXT, pr_url TEXT, status TEXT,"
+            " summary TEXT, assumptions TEXT, workarounds TEXT, verification TEXT, pending TEXT, raw_report TEXT)"
+        )
+        os.makedirs(os.path.dirname(self.path), exist_ok=True)
+        conn = sqlite3.connect(self.path)
+        conn.execute(old_schema)
+        conn.execute("INSERT INTO runs (id, created_at, status) VALUES ('old-2', '2020-01-01T00:00:00Z', 'done')")
+        conn.commit()
+        conn.close()
+        conn = report.connect(self.path)
+        try:
+            columns = {row["name"] for row in conn.execute("PRAGMA table_info(runs)")}
+            row = conn.execute("SELECT status, criteria_met FROM runs WHERE id = 'old-2'").fetchone()
+        finally:
+            conn.close()
+        self.assertIn("criteria_met", columns)
+        self.assertEqual((row["status"], row["criteria_met"]), ("done", None))
+
     def test_frictions_group_by_fingerprint_and_order_by_total(self):
         for index in range(3):
             run_id = self.new_run(id=f"run-{index}")

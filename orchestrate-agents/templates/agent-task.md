@@ -26,5 +26,6 @@ Full report at <report path>.
 
 Answer in at most 10 lines, without code and without command output, in the context's return card.
 Write the detail in the report, with the "Pending" and "Findings" sections always present.
+Close the card with the `criteria` line, `criteria: Q1 ok, Q2 fail`, with one verdict per criterion of the brief, judged against the evidence in your report.
 If the context has the "Harness feedback" section, record the harness friction in the report, in the "Harness friction" section, as in `templates/harness-feedback.md`, and close the card with the `friction` line.
 Last line: <fixed format, for example: branch <name>, commit <sha>, push ok>.

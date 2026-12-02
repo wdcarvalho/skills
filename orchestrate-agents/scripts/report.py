@@ -30,7 +30,7 @@ STRIP_CHARS = "*_`~" + string.whitespace
 
 RUN_FIELDS = (
     "parent_run", "role", "provider", "model", "task", "repo", "branch", "base", "commit_sha",
-    "pr_url", "status", "summary", "assumptions", "workarounds", "verification",
+    "pr_url", "status", "criteria_met", "summary", "assumptions", "workarounds", "verification",
     "pending", "raw_report",
 )
 MASKED_RUN_FIELDS = ("task", "summary", "assumptions", "workarounds", "verification", "pending", "raw_report")
@@ -93,6 +93,7 @@ CREATE TABLE IF NOT EXISTS runs (
     commit_sha TEXT,
     pr_url TEXT,
     status TEXT,
+    criteria_met TEXT,
     summary TEXT,
     assumptions TEXT,
     workarounds TEXT,
@@ -275,12 +276,16 @@ def connect(path=None):
 
 
 def migrate(conn):
-    # Older databases predate the provider column; adding it is additive and keeps every run.
-    for table in ("runs", "harness_feedback"):
+    # Older databases predate these columns; adding them is additive and keeps every run.
+    for table, column in (
+        ("runs", "provider"),
+        ("harness_feedback", "provider"),
+        ("runs", "criteria_met"),
+    ):
         columns = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
-        if "provider" not in columns:
+        if column not in columns:
             with conn:
-                conn.execute(f"ALTER TABLE {table} ADD COLUMN provider TEXT")
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
 
 
 def _as_text(value):

@@ -23,6 +23,13 @@ Where I, the head, expect this close to break, checked first: <the seam between 
 - Link issue <reference> when the repository requires it.
 - No personal data, secret, or token in the title, the body, or the attachments.
 
+## Quality criteria
+
+The same criteria the head used to reopen this item, one verdict per criterion in the card.
+
+- Q1: <criterion> - evidence: <file:line, command and short output, screen or URL, artifact path>.
+- Q2: <criterion> - evidence: <file:line, command and short output, screen or URL, artifact path>.
+
 ## Limits
 
 - Do not merge.
@@ -38,3 +45,4 @@ Full report at <report path>, with the "Pending" and "Findings" sections.
 Harness friction: follow the "Harness feedback" section of the context, when it exists, and write the blocks in the report before opening the PR.
 Final answer in at most 10 lines.
 Last line: PR URL, head <sha>, checks and reviews <state>.
+The card carries `criteria: Q1 ok, Q2 fail` with one verdict per criterion of the brief, judged against the evidence in your report, and the report names the evidence for each `ok`.
