@@ -30,10 +30,14 @@ STRIP_CHARS = "*_`~" + string.whitespace
 
 RUN_FIELDS = (
     "parent_run", "role", "provider", "model", "task", "repo", "branch", "base", "commit_sha",
-    "pr_url", "status", "criteria_met", "summary", "assumptions", "workarounds", "verification",
-    "pending", "raw_report",
+    "pr_url", "status", "criteria_met", "item", "attempt", "escalated", "summary", "assumptions",
+    "workarounds", "verification", "pending", "raw_report",
 )
-MASKED_RUN_FIELDS = ("task", "summary", "assumptions", "workarounds", "verification", "pending", "raw_report")
+MASKED_RUN_FIELDS = (
+    "task", "summary", "assumptions", "workarounds", "verification", "pending", "raw_report", "item",
+)
+INTEGER_RUN_FIELDS = ("attempt",)
+BOOLEAN_RUN_FIELDS = ("escalated",)
 
 MARKERS = {
     "email": "[email omitted]",
@@ -94,6 +98,9 @@ CREATE TABLE IF NOT EXISTS runs (
     pr_url TEXT,
     status TEXT,
     criteria_met TEXT,
+    item TEXT,
+    attempt INTEGER,
+    escalated INTEGER,
     summary TEXT,
     assumptions TEXT,
     workarounds TEXT,
@@ -277,15 +284,18 @@ def connect(path=None):
 
 def migrate(conn):
     # Older databases predate these columns; adding them is additive and keeps every run.
-    for table, column in (
-        ("runs", "provider"),
-        ("harness_feedback", "provider"),
-        ("runs", "criteria_met"),
+    for table, column, kind in (
+        ("runs", "provider", "TEXT"),
+        ("harness_feedback", "provider", "TEXT"),
+        ("runs", "criteria_met", "TEXT"),
+        ("runs", "item", "TEXT"),
+        ("runs", "attempt", "INTEGER"),
+        ("runs", "escalated", "INTEGER"),
     ):
         columns = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
         if column not in columns:
             with conn:
-                conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
 
 
 def _as_text(value):
@@ -298,16 +308,41 @@ def _as_text(value):
     return json.dumps(value, ensure_ascii=False)
 
 
+def _as_int(value):
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        return int(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+
+
+def _as_flag(value):
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        return 1 if value else 0
+    if isinstance(value, (int, float)):
+        return 1 if value else 0
+    return 1 if str(value).strip().lower() in ("1", "true", "on", "yes", "sim") else 0
+
+
+def _run_value(field, value):
+    if field in INTEGER_RUN_FIELDS:
+        return _as_int(value)
+    if field in BOOLEAN_RUN_FIELDS:
+        return _as_flag(value)
+    text = _as_text(value)
+    if text is not None and field in MASKED_RUN_FIELDS:
+        text = mask(text)
+    return text
+
+
 def add_run(conn, data, now=None):
     if not isinstance(data, dict):
         raise ValueError("add-run expects a JSON object")
     run_id = _as_text(data.get("id")) or uuid.uuid4().hex[:12]
-    values = {}
-    for field in RUN_FIELDS:
-        text = _as_text(data.get(field))
-        if text is not None and field in MASKED_RUN_FIELDS:
-            text = mask(text)
-        values[field] = text
+    values = {field: _run_value(field, data.get(field)) for field in RUN_FIELDS}
     columns = ["id", "created_at", *RUN_FIELDS]
     params = [run_id, now or _now(), *(values[field] for field in RUN_FIELDS)]
     with conn:
@@ -396,6 +431,69 @@ def mark_fixed(conn, fp, ref):
     return cursor.rowcount
 
 
+def parse_criteria(value):
+    """Read a `criteria_met` like '5/6' as (met, total), or None when it is not a valid count."""
+    match = re.fullmatch(r"\s*(\d{1,3})\s*/\s*(\d{1,3})\s*", value or "")
+    if match is None:
+        return None
+    met, total = int(match.group(1)), int(match.group(2))
+    if total <= 0 or met > total:
+        return None
+    return met, total
+
+
+def leverage(conn, since="30d", now=None):
+    """Per role and model: runs, first-pass rate, attempts per item, and escalations."""
+    current = now or datetime.now(timezone.utc)
+    cutoff = (current - parse_since(since)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    rows = conn.execute(
+        "SELECT role, provider, model, item, attempt, criteria_met, escalated FROM runs"
+        " WHERE created_at >= ? ORDER BY created_at, id",
+        (cutoff,),
+    ).fetchall()
+    groups = {}
+    for row in rows:
+        key = (row["role"] or "", row["provider"] or "", row["model"] or "")
+        group = groups.get(key)
+        if group is None:
+            group = groups[key] = {
+                "role": row["role"],
+                "provider": row["provider"],
+                "model": row["model"],
+                "runs": 0,
+                "first_pass_met": 0,
+                "first_pass_total": 0,
+                "items": {},
+                "escalations": 0,
+            }
+        group["runs"] += 1
+        if row["escalated"]:
+            group["escalations"] += 1
+        criteria = parse_criteria(row["criteria_met"])
+        if row["attempt"] == 1 and criteria is not None:
+            group["first_pass_total"] += 1
+            if criteria[0] == criteria[1]:
+                group["first_pass_met"] += 1
+        item = (row["item"] or "").strip()
+        if item:
+            entry = group["items"].setdefault(item, {"runs": 0, "max_attempt": 0})
+            entry["runs"] += 1
+            entry["max_attempt"] = max(entry["max_attempt"], row["attempt"] or 0)
+    result = []
+    for group in groups.values():
+        total = group["first_pass_total"]
+        attempts = [max(entry["runs"], entry["max_attempt"]) for entry in group["items"].values()]
+        result.append(
+            {
+                **group,
+                "items": len(group["items"]),
+                "first_pass": group["first_pass_met"] / total if total else None,
+                "avg_attempts": sum(attempts) / len(attempts) if attempts else None,
+            }
+        )
+    return sorted(result, key=lambda group: (-group["runs"], group["role"] or "", group["model"] or ""))
+
+
 def list_runs(conn, limit=20):
     return conn.execute(
         "SELECT id, created_at, role, provider, model, status, task, pr_url FROM runs"
@@ -437,6 +535,9 @@ def _build_parser():
 
     p_list = sub.add_parser("list-runs", help="list the most recent runs")
     p_list.add_argument("--limit", type=int, default=20)
+
+    p_lev = sub.add_parser("leverage", help="measure first-pass rate and attempts per role and model")
+    p_lev.add_argument("--since", default="30d")
     return parser
 
 
@@ -491,6 +592,21 @@ def _dispatch(conn, args, stdin, stdout):
         if count == 0:
             raise ValueError(f"no open friction with fingerprint {args.fingerprint}")
         print(f"{count} frictions marked as fixed", file=stdout)
+        return 0
+    if args.command == "leverage":
+        for group in leverage(conn, args.since):
+            pair = (
+                f"{group['provider'] or '-'}/{group['model'] or '-'}"
+                if (group["provider"] or group["model"])
+                else "-"
+            )
+            first_pass = "n/a" if group["first_pass"] is None else f"{group['first_pass']:.0%}"
+            average = "n/a" if group["avg_attempts"] is None else f"{group['avg_attempts']:.2f}"
+            print(
+                f"{group['role'] or '-'} {pair} runs={group['runs']} first_pass={first_pass}"
+                f" avg_attempts={average} escalations={group['escalations']}",
+                file=stdout,
+            )
         return 0
     for row in list_runs(conn, args.limit):
         task = (row["task"] or "").replace("\n", " ")[:60]

@@ -481,5 +481,131 @@ class DatabaseTest(unittest.TestCase):
         self.assertEqual(status, "done")
 
 
+class LeverageTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.path = os.path.join(self.tmp.name, "data", "runs.sqlite")
+
+    def run_cli(self, *argv, stdin=""):
+        out, err = io.StringIO(), io.StringIO()
+        code = report.main(
+            ["--db", self.path, *argv], environ={}, stdin=io.StringIO(stdin), stdout=out, stderr=err
+        )
+        return code, out.getvalue(), err.getvalue()
+
+    def new_run(self, **extra):
+        data = {
+            "id": "run-1", "role": "implementation", "provider": "anthropic", "model": "claude-sonnet",
+            "repo": "example/repo", "status": "done",
+        }
+        data.update(extra)
+        code, _, err = self.run_cli("add-run", stdin=json.dumps(data))
+        self.assertEqual(code, 0, err)
+
+    def test_leverage_first_pass_rate_and_attempts(self):
+        for data in (
+            {"id": "r1", "item": "hook", "attempt": 1, "criteria_met": "6/6"},
+            {"id": "r2", "item": "leverage", "attempt": 1, "criteria_met": "5/6"},
+            {"id": "r3", "item": "leverage", "attempt": 2, "criteria_met": "6/6"},
+        ):
+            self.new_run(**data)
+        code, out, err = self.run_cli("leverage")
+        self.assertEqual(code, 0, err)
+        self.assertIn("implementation anthropic/claude-sonnet", out)
+        self.assertIn("runs=3", out)
+        self.assertIn("first_pass=50%", out)
+        self.assertIn("avg_attempts=1.50", out)
+        self.assertIn("escalations=0", out)
+
+    def test_leverage_counts_escalations(self):
+        self.new_run(id="a", item="hook", attempt=1, criteria_met="1/1")
+        self.new_run(id="b", item="hook", attempt=2, criteria_met="1/1", escalated=True)
+        code, out, _ = self.run_cli("leverage")
+        self.assertEqual(code, 0)
+        self.assertIn("escalations=1", out)
+
+    def test_leverage_keeps_pairs_apart(self):
+        self.new_run(id="a")
+        self.new_run(id="b", role="closer", provider="opencode", model="deepseek-v4.1-flash")
+        code, out, _ = self.run_cli("leverage")
+        self.assertEqual(code, 0)
+        self.assertEqual(len([line for line in out.splitlines() if line.strip()]), 2)
+        self.assertIn("closer opencode/deepseek-v4.1-flash", out)
+
+    def test_leverage_reports_no_first_pass_without_attempts(self):
+        self.new_run(id="a")
+        code, out, _ = self.run_cli("leverage")
+        self.assertEqual(code, 0)
+        self.assertIn("first_pass=n/a", out)
+        self.assertIn("avg_attempts=n/a", out)
+
+    def test_leverage_since_filters_runs(self):
+        conn = report.connect(self.path)
+        try:
+            report.add_run(conn, {"id": "old", "role": "p", "model": "m"}, now="2020-01-01T00:00:00Z")
+            report.add_run(conn, {"id": "new", "role": "p", "model": "m"})
+        finally:
+            conn.close()
+        self.assertIn("runs=1", self.run_cli("leverage")[1])
+        self.assertIn("runs=2", self.run_cli("leverage", "--since", "9999d")[1])
+
+    def test_leverage_rejects_invalid_since(self):
+        code, _, err = self.run_cli("leverage", "--since", "yesterday")
+        self.assertEqual(code, 1)
+        self.assertIn("--since", err)
+
+    def test_run_stores_item_attempt_and_escalated(self):
+        self.new_run(id="fields", item="leverage", attempt=2, escalated=True)
+        conn = report.connect(self.path)
+        try:
+            row = conn.execute("SELECT item, attempt, escalated FROM runs WHERE id = 'fields'").fetchone()
+        finally:
+            conn.close()
+        self.assertEqual((row["item"], row["attempt"], row["escalated"]), ("leverage", 2, 1))
+
+    def test_new_fields_are_optional(self):
+        self.new_run(id="plain")
+        conn = report.connect(self.path)
+        try:
+            row = conn.execute("SELECT item, attempt, escalated FROM runs WHERE id = 'plain'").fetchone()
+        finally:
+            conn.close()
+        self.assertEqual((row["item"], row["attempt"], row["escalated"]), (None, None, None))
+
+    def test_invalid_attempt_and_item_are_safe(self):
+        self.new_run(id="odd", item="person.test@example.com", attempt="two")
+        conn = report.connect(self.path)
+        try:
+            row = conn.execute("SELECT item, attempt FROM runs WHERE id = 'odd'").fetchone()
+        finally:
+            conn.close()
+        self.assertIsNone(row["attempt"])
+        self.assertNotIn("@", row["item"])
+
+    def test_leverage_opens_old_database_without_the_new_columns(self):
+        old_schema = (
+            "CREATE TABLE runs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, parent_run TEXT, role TEXT,"
+            " model TEXT, task TEXT, repo TEXT, branch TEXT, base TEXT, commit_sha TEXT, pr_url TEXT, status TEXT,"
+            " summary TEXT, assumptions TEXT, workarounds TEXT, verification TEXT, pending TEXT, raw_report TEXT)"
+        )
+        os.makedirs(os.path.dirname(self.path), exist_ok=True)
+        conn = sqlite3.connect(self.path)
+        conn.execute(old_schema)
+        conn.execute(
+            "INSERT INTO runs (id, created_at, role, model, status) VALUES (?, ?, ?, ?, ?)",
+            ("old-3", report._now(), "closer", "old-model", "done"),
+        )
+        conn.commit()
+        conn.close()
+        code, out, err = self.run_cli("leverage")
+        self.assertEqual(code, 0, err)
+        self.assertIn("closer -/old-model", out)
+        self.assertIn("runs=1", out)
+        self.assertIn("first_pass=n/a", out)
+        self.assertIn("avg_attempts=n/a", out)
+        self.assertIn("escalations=0", out)
+
+
 if __name__ == "__main__":
     unittest.main()
