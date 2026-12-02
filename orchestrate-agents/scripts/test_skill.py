@@ -177,7 +177,6 @@ class SkillLeverageAndHookTest(unittest.TestCase):
         self.skill = read("SKILL.md")
         self.task = read("templates", "agent-task.md")
         self.readme = read("README.md")
-        self.root_readme = read("..", "README.md")
 
     def test_purpose_is_the_first_section_and_names_the_trade(self):
         self.assertIn("## Purpose", self.skill)
@@ -251,8 +250,13 @@ class SkillLeverageAndHookTest(unittest.TestCase):
     def test_readmes_document_the_hook_and_the_leverage(self):
         self.assertIn("hooks/pre_delegate.py", self.readme)
         self.assertIn("leverage", self.readme)
-        self.assertIn("hooks/pre_delegate.py", self.root_readme)
-        self.assertIn("leverage", self.root_readme)
+        root_readme = os.path.join(ROOT, "..", "README.md")
+        if not os.path.isfile(root_readme):
+            self.skipTest("root README only exists in the repository")
+        self.assertIn("hooks/pre_delegate.py", read("..", "README.md"))
+        self.assertIn("leverage", read("..", "README.md"))
+
+
 class SkillUsageAndSavingsTest(unittest.TestCase):
     def setUp(self):
         self.skill = read("SKILL.md")
