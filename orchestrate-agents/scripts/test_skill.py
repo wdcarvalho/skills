@@ -1,8 +1,12 @@
 import os
 import re
+import sys
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import brief
 
 
 def read(*parts):
@@ -166,6 +170,89 @@ class SkillQualityGateTest(unittest.TestCase):
     def test_card_carries_the_criteria_line(self):
         self.assertIn("criteria: Q1 ok, Q2 fail", self.context)
         self.assertIn("criteria", self.task)
+
+
+class SkillLeverageAndHookTest(unittest.TestCase):
+    def setUp(self):
+        self.skill = read("SKILL.md")
+        self.task = read("templates", "agent-task.md")
+        self.readme = read("README.md")
+        self.root_readme = read("..", "README.md")
+
+    def test_purpose_is_the_first_section_and_names_the_trade(self):
+        self.assertIn("## Purpose", self.skill)
+        purpose = section(self.skill, "Purpose")
+        self.assertIn("most out of a cheap model", purpose)
+        self.assertIn("most intelligent", purpose)
+        self.assertRegex(purpose, r"[Ii]mprove the brief")
+        self.assertIn("report.py leverage", purpose)
+
+    def test_section_3_builds_the_prompt_before_the_launch(self):
+        brief = section(self.skill, "3. Writing the brief")
+        self.assertIn("scripts/brief.py build", brief)
+        self.assertIn("templates/executor-contract.md", brief)
+        self.assertIn("`.prompt.md`", brief)
+        self.assertIn("ERROR blocks the build", brief)
+        self.assertIn("WARN is for the head to judge", brief)
+        self.assertIn("The lint is not a cage", brief)
+        self.assertIn("change the route, never the final state", brief)
+
+    def test_section_11_names_the_hook_and_the_escape(self):
+        launching = section(self.skill, "11. Launching and tracking agents")
+        self.assertIn("hooks/pre_delegate.py", launching)
+        self.assertIn("mcp__t3-code__delegate_task", launching)
+        self.assertIn("[orchestrate:skip-lint <reason>]", launching)
+        self.assertIn("~/.claude/settings.json", launching)
+        self.assertIn("brief.py build", launching)
+
+    def test_section_12_records_what_leverage_needs(self):
+        feedback = section(self.skill, "12. Harness feedback")
+        for field in ("`item`", "`attempt`", "`escalated`"):
+            with self.subTest(field=field):
+                self.assertIn(field, feedback)
+        self.assertIn("report.py leverage", feedback)
+        self.assertIn("section 1", feedback)
+
+    def test_sections_are_not_renumbered(self):
+        headings = re.findall(r"^## (\d+[a-z]?\..*)$", self.skill, re.MULTILINE)
+        self.assertEqual(
+            headings,
+            [
+                "1. Roles and models",
+                "2. Context economy",
+                "3. Writing the brief",
+                "4. Waves",
+                "5. Verification by someone who did not write it",
+                "5b. Head quality gate",
+                "6. Corrections",
+                "7. Work that is not lost",
+                "8. Fixed rules in every brief",
+                "9. Documentation and decisions",
+                "10. Each turn",
+                "11. Launching and tracking agents",
+                "12. Harness feedback",
+            ],
+        )
+
+    def test_agent_task_sends_the_built_prompt(self):
+        self.assertIn("Read and follow <brief path>.prompt.md", self.task)
+        self.assertIn("Three-line summary", self.task)
+
+    def test_every_brief_template_passes_the_lint(self):
+        folder = os.path.join(ROOT, "templates")
+        names = sorted(name for name in os.listdir(folder) if name.startswith("brief-") and name.endswith(".md"))
+        self.assertTrue(names)
+        for name in names:
+            with self.subTest(template=name):
+                findings = brief.lint_text(read("templates", name))
+                errors = [finding.render() for finding in findings if finding.level == "ERROR"]
+                self.assertEqual(errors, [])
+
+    def test_readmes_document_the_hook_and_the_leverage(self):
+        self.assertIn("hooks/pre_delegate.py", self.readme)
+        self.assertIn("leverage", self.readme)
+        self.assertIn("hooks/pre_delegate.py", self.root_readme)
+        self.assertIn("leverage", self.root_readme)
 
 
 if __name__ == "__main__":

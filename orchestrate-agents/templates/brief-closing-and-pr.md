@@ -3,6 +3,19 @@
 You are the only closing agent and you answer for everything that goes into the PR.
 Read in this order: <context>, <every brief and report from the round>, <this brief>.
 
+## How I would do it
+
+Written by the head as if it were doing the close itself; follow it in this order.
+
+1. <first step>: <why it comes first>. Trap: <what goes wrong here>.
+2. <next step>: <why>. Trap: <what goes wrong here>.
+3. <next step>: <why>. Trap: <what goes wrong here>.
+
+Shortcut I would take: <the safe shortcut>.
+Shortcut I would refuse: <the tempting fix and the path it breaks>.
+Before trusting the change, I would check: <the evidence that proves it, which is also the verification below>.
+If what you find does not match these steps, stop at that step and record it as pending instead of improvising another route.
+
 ## Before opening the PR
 
 - Bring the branch and check that it is up to date with the base <base>.

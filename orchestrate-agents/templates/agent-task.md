@@ -1,10 +1,10 @@
 # Task: <agent role>
 
-Read in this order: <context path>, <brief path>, <repository rule files>.
+The task sent is one line: "Read and follow <brief path>.prompt.md", plus the three-line summary below.
+The `.prompt.md` already carries the executor contract, the context, and the brief, built by `scripts/brief.py build`.
 
 Three-line summary: <what changes>, <where it changes>, <why>.
 
-Full brief at <brief path>.
 Full report at <report path>.
 
 ## Rules that must not be broken

@@ -5,6 +5,13 @@ description: Use when the user asks to orchestrate, coordinate, or delegate a la
 
 # Orchestrate Agents
 
+## Purpose
+
+This skill extracts the most out of a cheap model with the intelligence of a more expensive one.
+The head, the most intelligent model of the round, spends it on the brief, the criteria, and the verification, so the cheap executor gets it right on the first attempt.
+Improve the brief before raising the tier: a bigger model is the last resort, not the first fix.
+Measure the result with `scripts/report.py leverage`, which shows the first-pass rate of each pair of role and model.
+
 ## Main session behavior
 
 Diagnose, decide, specify, read reports, and relaunch.
@@ -95,6 +102,14 @@ Include the escape hatch: if the brief contradicts the code, do what is safe and
 Write the contract between two agents that depend on each other in the shared context, with routes, fields, and errors.
 Write the decision envelope in the shared context: what the agent decides alone, what makes it stop with a single question, and what it never does.
 Do not let implementation ambiguity block: the agent picks the simplest reversible path and records the assumption in the card.
+
+### Build the prompt from the brief
+
+The brief is never sent raw: build it with `python3 scripts/brief.py build <brief> --context <context>`.
+The build runs the lint, refuses a brief with ERROR, and writes the `.prompt.md` that attaches `templates/executor-contract.md` and the context before the brief.
+The agent receives the `.prompt.md`, not the bare brief.
+ERROR blocks the build, so fix the brief; WARN is for the head to judge, not a blocker.
+The lint is not a cage: it checks the plan, the criteria, and the return format, and the executor may still change the route, never the final state.
 
 ## 4. Waves
 
@@ -190,6 +205,27 @@ Give the agent the full permission mode (`runtimeMode: "full-access"` in `t3_thr
 In the T3 CLI, `t3 thread start <project> - --worktree <base> --provider <provider-id> --model <model-id> --json` reads the brief from stdin and prints the thread ID as JSON.
 The CLI does not set the permission mode, so use `t3_thread_launch` when you need `full-access`.
 Record each agent's ID, provider, and model in the working folder on the same turn as the launch, with task, state, and time.
+Send the task as "Read and follow <path>.prompt.md" plus the three-line summary, never as the bare brief.
+When the head runs in Claude Code, the `hooks/pre_delegate.py` hook blocks the launch when the task names a `.prompt.md` that fails `brief.py check-prompt`, or a `brief*.md` with no built prompt.
+Install it in `~/.claude/settings.json` under `PreToolUse`, with matcher `mcp__t3-code__delegate_task` and command `python3 <skill>/hooks/pre_delegate.py`:
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "mcp__t3-code__delegate_task",
+        "hooks": [
+          { "type": "command", "command": "python3 <skill>/hooks/pre_delegate.py" }
+        ]
+      }
+    ]
+  }
+}
+```
+
+The escape `[orchestrate:skip-lint <reason>]` in the task is only for a trivial delegation, such as a provider ping.
+In a head that is not Claude Code the hook does not run, so build the prompt with `brief.py build` by hand before the launch.
 An agent launched as a top-level thread does not wake the main session: it ends every turn by sending the return card to it.
 At the start of every turn, check the state of each agent recorded as running and collect what finished without notifying.
 
@@ -211,6 +247,9 @@ python3 scripts/report.py add-feedback --run <id> --file <report>
 
 `run.json` carries at least `role`, `provider`, `model`, and `status`, with the pair chosen in section 1, so the choice of each round stays auditable in `list-runs`.
 `run.json` also carries `criteria_met` as `n/m`, the criteria of the quality gate the head marked met over the total, and the field is optional.
+`run.json` also carries `item`, `attempt`, and `escalated`: the short label of the work item, the attempt number with `1` for the first try, and whether the item went one tier up, as in section 1.
+At the end of each round, run `python3 scripts/report.py leverage --since 30d`.
+It prints, per pair of role and model, the runs, the first-pass rate, the average attempts per item, and the escalations, and it is the number that tells whether the table in section 1 is right.
 
 To see the frictions that repeat the most, run `python3 scripts/report.py frictions --since 30d --top 20`.
 When you fix a friction, mark it with `python3 scripts/report.py mark-fixed <fingerprint> --ref <PR or commit>`.
@@ -224,7 +263,7 @@ The parser ignores the block, without an error.
 ## Templates
 
 Use `templates/context.md` for the single round context file.
-Use `templates/agent-task.md` for the short prompt sent to each agent, together with the role brief.
+Use `templates/agent-task.md` for the short prompt sent to each agent, pointing to the built `.prompt.md`.
 Use `templates/brief-implementation.md` for the foundation and for the parallel wave packages.
 Use `templates/brief-tester.md` for the independent functional verification.
 Use `templates/brief-reviewer.md` for the review by theme.
