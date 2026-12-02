@@ -324,6 +324,45 @@ class DatabaseTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("invalid JSON", err)
 
+    def test_add_run_stores_criteria_met(self):
+        self.new_run(id="run-gate", criteria_met="5/6")
+        conn = report.connect(self.path)
+        try:
+            row = conn.execute("SELECT criteria_met FROM runs WHERE id = 'run-gate'").fetchone()
+        finally:
+            conn.close()
+        self.assertEqual(row["criteria_met"], "5/6")
+
+    def test_criteria_met_is_optional(self):
+        self.new_run(id="run-no-gate")
+        conn = report.connect(self.path)
+        try:
+            row = conn.execute("SELECT criteria_met FROM runs WHERE id = 'run-no-gate'").fetchone()
+        finally:
+            conn.close()
+        self.assertIsNone(row["criteria_met"])
+
+    def test_old_database_gains_criteria_met_and_keeps_runs(self):
+        old_schema = (
+            "CREATE TABLE runs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, parent_run TEXT, role TEXT,"
+            " model TEXT, task TEXT, repo TEXT, branch TEXT, base TEXT, commit_sha TEXT, pr_url TEXT, status TEXT,"
+            " summary TEXT, assumptions TEXT, workarounds TEXT, verification TEXT, pending TEXT, raw_report TEXT)"
+        )
+        os.makedirs(os.path.dirname(self.path), exist_ok=True)
+        conn = sqlite3.connect(self.path)
+        conn.execute(old_schema)
+        conn.execute("INSERT INTO runs (id, created_at, status) VALUES ('old-2', '2020-01-01T00:00:00Z', 'done')")
+        conn.commit()
+        conn.close()
+        conn = report.connect(self.path)
+        try:
+            columns = {row["name"] for row in conn.execute("PRAGMA table_info(runs)")}
+            row = conn.execute("SELECT status, criteria_met FROM runs WHERE id = 'old-2'").fetchone()
+        finally:
+            conn.close()
+        self.assertIn("criteria_met", columns)
+        self.assertEqual((row["status"], row["criteria_met"]), ("done", None))
+
     def test_frictions_group_by_fingerprint_and_order_by_total(self):
         for index in range(3):
             run_id = self.new_run(id=f"run-{index}")
@@ -440,6 +479,343 @@ class DatabaseTest(unittest.TestCase):
         finally:
             conn.close()
         self.assertEqual(status, "done")
+
+
+class LeverageTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.path = os.path.join(self.tmp.name, "data", "runs.sqlite")
+
+    def run_cli(self, *argv, stdin=""):
+        out, err = io.StringIO(), io.StringIO()
+        code = report.main(
+            ["--db", self.path, *argv], environ={}, stdin=io.StringIO(stdin), stdout=out, stderr=err
+        )
+        return code, out.getvalue(), err.getvalue()
+
+    def new_run(self, **extra):
+        data = {
+            "id": "run-1", "role": "implementation", "provider": "anthropic", "model": "claude-sonnet",
+            "repo": "example/repo", "status": "done",
+        }
+        data.update(extra)
+        code, _, err = self.run_cli("add-run", stdin=json.dumps(data))
+        self.assertEqual(code, 0, err)
+
+    def test_leverage_first_pass_rate_and_attempts(self):
+        for data in (
+            {"id": "r1", "item": "hook", "attempt": 1, "criteria_met": "6/6"},
+            {"id": "r2", "item": "leverage", "attempt": 1, "criteria_met": "5/6"},
+            {"id": "r3", "item": "leverage", "attempt": 2, "criteria_met": "6/6"},
+        ):
+            self.new_run(**data)
+        code, out, err = self.run_cli("leverage")
+        self.assertEqual(code, 0, err)
+        self.assertIn("implementation anthropic/claude-sonnet", out)
+        self.assertIn("runs=3", out)
+        self.assertIn("first_pass=50%", out)
+        self.assertIn("avg_attempts=1.50", out)
+        self.assertIn("escalations=0", out)
+
+    def test_leverage_counts_escalations(self):
+        self.new_run(id="a", item="hook", attempt=1, criteria_met="1/1")
+        self.new_run(id="b", item="hook", attempt=2, criteria_met="1/1", escalated=True)
+        code, out, _ = self.run_cli("leverage")
+        self.assertEqual(code, 0)
+        self.assertIn("escalations=1", out)
+
+    def test_leverage_keeps_pairs_apart(self):
+        self.new_run(id="a")
+        self.new_run(id="b", role="closer", provider="opencode", model="deepseek-v4.1-flash")
+        code, out, _ = self.run_cli("leverage")
+        self.assertEqual(code, 0)
+        self.assertEqual(len([line for line in out.splitlines() if line.strip()]), 2)
+        self.assertIn("closer opencode/deepseek-v4.1-flash", out)
+
+    def test_leverage_reports_no_first_pass_without_attempts(self):
+        self.new_run(id="a")
+        code, out, _ = self.run_cli("leverage")
+        self.assertEqual(code, 0)
+        self.assertIn("first_pass=n/a", out)
+        self.assertIn("avg_attempts=n/a", out)
+
+    def test_leverage_since_filters_runs(self):
+        conn = report.connect(self.path)
+        try:
+            report.add_run(conn, {"id": "old", "role": "p", "model": "m"}, now="2020-01-01T00:00:00Z")
+            report.add_run(conn, {"id": "new", "role": "p", "model": "m"})
+        finally:
+            conn.close()
+        self.assertIn("runs=1", self.run_cli("leverage")[1])
+        self.assertIn("runs=2", self.run_cli("leverage", "--since", "9999d")[1])
+
+    def test_leverage_rejects_invalid_since(self):
+        code, _, err = self.run_cli("leverage", "--since", "yesterday")
+        self.assertEqual(code, 1)
+        self.assertIn("--since", err)
+
+    def test_run_stores_item_attempt_and_escalated(self):
+        self.new_run(id="fields", item="leverage", attempt=2, escalated=True)
+        conn = report.connect(self.path)
+        try:
+            row = conn.execute("SELECT item, attempt, escalated FROM runs WHERE id = 'fields'").fetchone()
+        finally:
+            conn.close()
+        self.assertEqual((row["item"], row["attempt"], row["escalated"]), ("leverage", 2, 1))
+
+    def test_new_fields_are_optional(self):
+        self.new_run(id="plain")
+        conn = report.connect(self.path)
+        try:
+            row = conn.execute("SELECT item, attempt, escalated FROM runs WHERE id = 'plain'").fetchone()
+        finally:
+            conn.close()
+        self.assertEqual((row["item"], row["attempt"], row["escalated"]), (None, None, None))
+
+    def test_invalid_attempt_and_item_are_safe(self):
+        self.new_run(id="odd", item="person.test@example.com", attempt="two")
+        conn = report.connect(self.path)
+        try:
+            row = conn.execute("SELECT item, attempt FROM runs WHERE id = 'odd'").fetchone()
+        finally:
+            conn.close()
+        self.assertIsNone(row["attempt"])
+        self.assertNotIn("@", row["item"])
+
+    def test_leverage_opens_old_database_without_the_new_columns(self):
+        old_schema = (
+            "CREATE TABLE runs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, parent_run TEXT, role TEXT,"
+            " model TEXT, task TEXT, repo TEXT, branch TEXT, base TEXT, commit_sha TEXT, pr_url TEXT, status TEXT,"
+            " summary TEXT, assumptions TEXT, workarounds TEXT, verification TEXT, pending TEXT, raw_report TEXT)"
+        )
+        os.makedirs(os.path.dirname(self.path), exist_ok=True)
+        conn = sqlite3.connect(self.path)
+        conn.execute(old_schema)
+        conn.execute(
+            "INSERT INTO runs (id, created_at, role, model, status) VALUES (?, ?, ?, ?, ?)",
+            ("old-3", report._now(), "closer", "old-model", "done"),
+        )
+        conn.commit()
+        conn.close()
+        code, out, err = self.run_cli("leverage")
+        self.assertEqual(code, 0, err)
+        self.assertIn("closer -/old-model", out)
+        self.assertIn("runs=1", out)
+        self.assertIn("first_pass=n/a", out)
+        self.assertIn("avg_attempts=n/a", out)
+        self.assertIn("escalations=0", out)
+
+
+def build_t3_db(path, thread="thread:usage", native_id="ses_usage1"):
+    conn = sqlite3.connect(path)
+    conn.execute(
+        "CREATE TABLE orchestration_v2_projection_provider_threads ("
+        "provider_thread_id TEXT PRIMARY KEY, thread_id TEXT, provider TEXT, payload_json TEXT,"
+        " status TEXT, updated_at TEXT)"
+    )
+    payload = {
+        "nativeThreadRef": {"driver": "opencode", "nativeId": native_id, "strength": "strong"},
+        "nativeMetadata": {"modelSelection": {"provider": "opencode-go", "model": "opencode-go/deepseek-v4.1-flash"}},
+    }
+    conn.execute(
+        "INSERT INTO orchestration_v2_projection_provider_threads VALUES (?, ?, ?, ?, ?, ?)",
+        ("provider-thread:usage", thread, "opencode", json.dumps(payload), "idle", "2026-12-02T00:00:00Z"),
+    )
+    conn.commit()
+    conn.close()
+
+
+def build_opencode_db(path, session_id="ses_usage1", cost=0.0,
+                      tokens=(1000000, 1000000, 0, 0, 0)):
+    conn = sqlite3.connect(path)
+    conn.execute(
+        "CREATE TABLE session_v2 (id TEXT PRIMARY KEY, parent_id TEXT, cost REAL, tokens_input INTEGER,"
+        " tokens_output INTEGER, tokens_reasoning INTEGER, tokens_cache_read INTEGER,"
+        " tokens_cache_write INTEGER, model TEXT)"
+    )
+    conn.execute(
+        "INSERT INTO session_v2 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (session_id, None, cost, *tokens, json.dumps({"id": "deepseek-v4.1-flash", "providerID": "opencode-go"})),
+    )
+    conn.commit()
+    conn.close()
+
+
+def build_models(path):
+    document = {
+        "opencode-go": {
+            "models": {"deepseek-v4.1-flash": {"cost": {"input": 0.15, "output": 0.6, "cache_read": 0.003}}}
+        },
+        "anthropic": {
+            "models": {"claude-opus-5-5": {"cost": {"input": 4, "output": 20, "cache_read": 0.2, "cache_write": 5}}}
+        },
+    }
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(document, handle)
+    return path
+
+
+class UsageRecordTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.path = os.path.join(self.tmp.name, "data", "runs.sqlite")
+        self.t3_db = os.path.join(self.tmp.name, "statev2.sqlite")
+        self.opencode_db = os.path.join(self.tmp.name, "opencode.db")
+        self.models = build_models(os.path.join(self.tmp.name, "models.json"))
+        build_t3_db(self.t3_db)
+        build_opencode_db(self.opencode_db, cost=0.0)
+
+    def run_cli(self, *argv, stdin=""):
+        out, err = io.StringIO(), io.StringIO()
+        code = report.main(
+            ["--db", self.path, *argv], environ={}, stdin=io.StringIO(stdin), stdout=out, stderr=err
+        )
+        return code, out.getvalue(), err.getvalue()
+
+    def usage_argv(self):
+        return ("--t3-db", self.t3_db, "--opencode-db", self.opencode_db, "--models", self.models)
+
+    def stored_usage(self, run_id):
+        conn = report.connect(self.path)
+        try:
+            row = conn.execute("SELECT usage_json FROM runs WHERE id = ?", (run_id,)).fetchone()
+        finally:
+            conn.close()
+        return json.loads(row["usage_json"]) if row and row["usage_json"] else None
+
+    def test_usage_object_is_stored_in_its_column(self):
+        payload = {"t3_thread_id": "thread:x", "tokens": {"input": 10}, "cost_usd": 0.1, "cost_source": "opencode"}
+        code, _, err = self.run_cli(
+            "add-run", stdin=json.dumps({"id": "run-usage", "role": "implementation", "usage": payload})
+        )
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.stored_usage("run-usage")["tokens"]["input"], 10)
+
+    def test_add_run_usage_thread_merges_the_executor_usage(self):
+        code, _, err = self.run_cli(
+            "add-run", "--usage-thread", "thread:usage", *self.usage_argv(),
+            stdin=json.dumps({"id": "run-thread", "role": "implementation", "provider": "opencode"}),
+        )
+        self.assertEqual(code, 0, err)
+        usage = self.stored_usage("run-thread")
+        self.assertEqual(usage["opencode_session_id"], "ses_usage1")
+        self.assertEqual(usage["tokens"]["input"], 1000000)
+        self.assertEqual(usage["cost_source"][:10], "models.dev")
+
+    def test_unknown_thread_is_recorded_as_not_captured(self):
+        code, _, err = self.run_cli(
+            "add-run", "--usage-thread", "thread:absent", *self.usage_argv(),
+            stdin=json.dumps({"id": "run-missing", "role": "implementation"}),
+        )
+        self.assertEqual(code, 0, err)
+        usage = self.stored_usage("run-missing")
+        self.assertEqual(usage["cost_source"], "not_captured")
+        self.assertIsNone(usage["cost_usd"])
+
+    def test_old_database_gains_usage_json_and_keeps_runs(self):
+        old_schema = (
+            "CREATE TABLE runs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, parent_run TEXT, role TEXT,"
+            " model TEXT, task TEXT, repo TEXT, branch TEXT, base TEXT, commit_sha TEXT, pr_url TEXT, status TEXT,"
+            " summary TEXT, assumptions TEXT, workarounds TEXT, verification TEXT, pending TEXT, raw_report TEXT)"
+        )
+        os.makedirs(os.path.dirname(self.path), exist_ok=True)
+        conn = sqlite3.connect(self.path)
+        conn.execute(old_schema)
+        conn.execute("INSERT INTO runs (id, created_at, status) VALUES ('old-usage', '2020-01-01T00:00:00Z', 'done')")
+        conn.commit()
+        conn.close()
+        conn = report.connect(self.path)
+        try:
+            columns = {row["name"] for row in conn.execute("PRAGMA table_info(runs)")}
+            row = conn.execute("SELECT status, usage_json FROM runs WHERE id = 'old-usage'").fetchone()
+        finally:
+            conn.close()
+        self.assertIn("usage_json", columns)
+        self.assertEqual((row["status"], row["usage_json"]), ("done", None))
+
+
+class SavingsTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.path = os.path.join(self.tmp.name, "data", "runs.sqlite")
+        self.models = build_models(os.path.join(self.tmp.name, "models.json"))
+
+    def run_cli(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        code = report.main(
+            ["--db", self.path, *argv], environ={}, stdin=io.StringIO(""), stdout=out, stderr=err
+        )
+        return code, out.getvalue(), err.getvalue()
+
+    def add(self, conn, run_id, role, usage, now=None):
+        report.add_run(conn, {"id": run_id, "role": role, "provider": "opencode", "usage": usage}, now=now)
+
+    def seed(self):
+        conn = report.connect(self.path)
+        try:
+            self.add(
+                conn, "exec-1", "implementation",
+                {"tokens": {"input": 1000000, "output": 1000000, "reasoning": 0, "cache_read": 0, "cache_write": 0},
+                 "cost_usd": 0.1, "cost_source": "opencode"},
+            )
+            self.add(
+                conn, "exec-2", "implementation",
+                {"tokens": {"input": 1000000, "output": 0, "reasoning": 0, "cache_read": 0, "cache_write": 0},
+                 "cost_usd": 0.05, "cost_source": "models.dev@2026-10-13"},
+            )
+            self.add(
+                conn, "head-1", "head",
+                {"head_cost_usd": 0.5, "head_basis": "transcript", "head_model": "claude-opus-5-5"},
+            )
+        finally:
+            conn.close()
+
+    def test_savings_separates_executor_counterfactual_and_head(self):
+        self.seed()
+        code, out, err = self.run_cli("savings", "--models", self.models)
+        self.assertEqual(code, 0, err)
+        self.assertIn("executor:", out)
+        self.assertIn("cost=0.1500 usd", out)
+        self.assertIn("counterfactual: 28.0000 usd", out)
+        self.assertIn("head: runs=1 cost=0.5000 usd", out)
+        self.assertIn("savings: 27.3500 usd estimate, not realized savings", out)
+
+    def test_savings_counts_head_runs_apart(self):
+        self.seed()
+        _, out, _ = self.run_cli("savings", "--models", self.models)
+        executor = next(line for line in out.splitlines() if line.startswith("executor:"))
+        self.assertIn("runs=2", executor)
+
+    def test_savings_since_filters_runs(self):
+        conn = report.connect(self.path)
+        try:
+            self.add(conn, "old", "implementation", {"tokens": {"input": 1000000}, "cost_usd": 0.1},
+                     now="2020-01-01T00:00:00Z")
+            self.add(conn, "new", "implementation", {"tokens": {"input": 1000000}, "cost_usd": 0.1})
+        finally:
+            conn.close()
+        self.assertIn("runs=1", self.run_cli("savings", "--since", "30d", "--models", self.models)[1])
+        self.assertIn("runs=2", self.run_cli("savings", "--since", "9999d", "--models", self.models)[1])
+
+    def test_savings_without_usage_is_zero(self):
+        conn = report.connect(self.path)
+        try:
+            report.add_run(conn, {"id": "plain", "role": "implementation"})
+        finally:
+            conn.close()
+        code, out, err = self.run_cli("savings", "--models", self.models)
+        self.assertEqual(code, 0, err)
+        self.assertIn("executor: runs=0", out)
+        self.assertIn("counterfactual: 0.0000 usd", out)
+        self.assertIn("savings: 0.0000 usd", out)
+
+    def test_savings_rejects_invalid_since(self):
+        code, _, err = self.run_cli("savings", "--since", "yesterday")
+        self.assertEqual(code, 1)
+        self.assertIn("--since", err)
 
 
 if __name__ == "__main__":

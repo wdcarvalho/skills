@@ -58,11 +58,14 @@ The final answer carries these lines and ends on the brief's fixed delivery line
 state: done | blocked | needs decision
 assumption: <decision made alone, or none>
 risk: <what may fail, or none>
+criteria: Q1 ok, Q2 fail
 friction: <n> blocks in the report | none
 ```
 
 Done requires the brief's verification to be green and the artifact published.
 Without that, the state is blocked.
+`criteria` carries one verdict per criterion of the brief, judged against the evidence in your report, and the head decides again from that evidence.
+Without evidence a criterion is a `fail`.
 The `friction` line exists only while the "Harness feedback" section is in the context.
 
 ## Harness feedback

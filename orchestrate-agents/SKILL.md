@@ -5,6 +5,13 @@ description: Use when the user asks to orchestrate, coordinate, or delegate a la
 
 # Orchestrate Agents
 
+## Purpose
+
+This skill extracts the most out of a cheap model with the intelligence of a more expensive one.
+The head, the most intelligent model of the round, spends it on the brief, the criteria, and the verification, so the cheap executor gets it right on the first attempt.
+Improve the brief before raising the tier: a bigger model is the last resort, not the first fix.
+Measure the result with `scripts/report.py leverage`, which shows the first-pass rate of each pair of role and model.
+
 ## Main session behavior
 
 Diagnose, decide, specify, read reports, and relaunch.
@@ -87,6 +94,7 @@ Bring the problem with measured evidence, the file, and the function.
 Write each item's rule as final testable behavior, with field names, default values, and error codes.
 Never write "improve X".
 List the acceptance criteria per item, including the hostile case and the case that must not change.
+Close the brief with its quality criteria, numbered Q1, Q2, that the head checks by reading only the card and the report, each with the proof it requires.
 Say what not to do: files reserved for another agent, forbidden scope, what not to refactor.
 Give the verification commands in order.
 Define the deliverables and the final answer format, with a line cap and a fixed last line when there is a PR.
@@ -94,6 +102,14 @@ Include the escape hatch: if the brief contradicts the code, do what is safe and
 Write the contract between two agents that depend on each other in the shared context, with routes, fields, and errors.
 Write the decision envelope in the shared context: what the agent decides alone, what makes it stop with a single question, and what it never does.
 Do not let implementation ambiguity block: the agent picks the simplest reversible path and records the assumption in the card.
+
+### Build the prompt from the brief
+
+The brief is never sent raw: build it with `python3 scripts/brief.py build <brief> --context <context>`.
+The build runs the lint, refuses a brief with ERROR, and writes the `.prompt.md` that attaches `templates/executor-contract.md` and the context before the brief.
+The agent receives the `.prompt.md`, not the bare brief.
+ERROR blocks the build, so fix the brief; WARN is for the head to judge, not a blocker.
+The lint is not a cage: it checks the plan, the criteria, and the return format, and the executor may still change the route, never the final state.
 
 ## 4. Waves
 
@@ -118,6 +134,17 @@ Ask the reviewer for the table of rule, where the code complies, and whether it 
 Have the reviewer look for the rule applied on one path and forgotten on the other, and the same thing done twice.
 Pin the tester and the reviewer to a commit, not to the tip of a branch that still receives commits.
 
+## 5b. Head quality gate
+
+Judge each criterion of the brief against the evidence in the report, never against the executor's own verdict.
+Read only the report section the evidence names, and mark each criterion met, unmet, or unverifiable.
+Missing evidence counts as unmet.
+Launch a correction agent with `templates/brief-correction.md` for every unmet criterion: name the failed criterion, the evidence that is missing or contradicts, and the required final state, and hand the fixer the same criteria.
+Cap corrections at two per item: on the third failure, relaunch that item one tier up, as in section 1, and send it to the user as a pending item when no tier is left.
+The head never corrects the defect itself.
+The gate covers read-only agents too, such as the fact-finding, tester, and reviewer.
+Every card carries a `criteria:` line with one verdict word per criterion, `ok` or `fail`, which is the executor's self-check, and the head's verdict is the one that counts.
+
 ## 6. Corrections
 
 Decide the rule for each correction and do not pass on the raw finding.
@@ -126,6 +153,7 @@ Have the fixer apply the verifier's test patch as proof.
 Invert the test that passes by asserting the wrong behavior before fixing.
 Forbid weakening a test and require listing the scenario that changed due to a new rule.
 Fix the rule in the next brief and tell the fixer when the defect came from one of your briefs.
+Stop at two corrections per item: the third failure goes one tier up or to the user as a pending item, as in section 5b.
 
 ## 7. Work that is not lost
 
@@ -177,6 +205,27 @@ Give the agent the full permission mode (`runtimeMode: "full-access"` in `t3_thr
 In the T3 CLI, `t3 thread start <project> - --worktree <base> --provider <provider-id> --model <model-id> --json` reads the brief from stdin and prints the thread ID as JSON.
 The CLI does not set the permission mode, so use `t3_thread_launch` when you need `full-access`.
 Record each agent's ID, provider, and model in the working folder on the same turn as the launch, with task, state, and time.
+Send the task as "Read and follow <path>.prompt.md" plus the three-line summary, never as the bare brief.
+When the head runs in Claude Code, the `hooks/pre_delegate.py` hook blocks the launch when the task names a `.prompt.md` that fails `brief.py check-prompt`, or a `brief*.md` with no built prompt.
+Install it in `~/.claude/settings.json` under `PreToolUse`, with matcher `mcp__t3-code__delegate_task` and command `python3 <skill>/hooks/pre_delegate.py`:
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "mcp__t3-code__delegate_task",
+        "hooks": [
+          { "type": "command", "command": "python3 <skill>/hooks/pre_delegate.py" }
+        ]
+      }
+    ]
+  }
+}
+```
+
+The escape `[orchestrate:skip-lint <reason>]` in the task is only for a trivial delegation, such as a provider ping.
+In a head that is not Claude Code the hook does not run, so build the prompt with `brief.py build` by hand before the launch.
 An agent launched as a top-level thread does not wake the main session: it ends every turn by sending the return card to it.
 At the start of every turn, check the state of each agent recorded as running and collect what finished without notifying.
 
@@ -197,6 +246,29 @@ python3 scripts/report.py add-feedback --run <id> --file <report>
 ```
 
 `run.json` carries at least `role`, `provider`, `model`, and `status`, with the pair chosen in section 1, so the choice of each round stays auditable in `list-runs`.
+`run.json` also carries `criteria_met` as `n/m`, the criteria of the quality gate the head marked met over the total, and the field is optional.
+`run.json` also carries `item`, `attempt`, and `escalated`: the short label of the work item, the attempt number with `1` for the first try, and whether the item went one tier up, as in section 1.
+Record the executor usage in the same call with `--usage-thread <threadId>`:
+
+```
+python3 scripts/report.py add-run --usage-thread <threadId> < run.json
+```
+
+`--usage-thread` resolves the opencode session behind the T3 thread, opens `opencode.db` read-only, and stores the token counts in `usage_json`.
+Run `python3 scripts/usage.py executor --thread <threadId>` to see the same usage before recording it.
+Tokens are the primary metric.
+The dollar cost of the executor is synthetic when opencode reports zero: `cost_source` says `opencode` or `models.dev@<date>`.
+When the source itself fails, the run keeps `cost_source` `not_captured`, and usage is never estimated in silence.
+Only usage columns are read, never conversation content.
+At the end of each round, run `python3 scripts/report.py leverage --since 30d`.
+It prints, per pair of role and model, the runs, the first-pass rate, the average attempts per item, and the escalations, and it is the number that tells whether the table in section 1 is right.
+At the end of the round, record the head as a run of role `head`, with the output of `python3 scripts/usage.py head --session <uuid>` under `usage`.
+`head_basis` is `transcript` when the Claude Code transcript carries the cost, and `rate-table` otherwise.
+Then run `python3 scripts/report.py savings --since 30d --head-model <model>`.
+It prints the executor tokens and cost, the counterfactual at the head price, and the head cost.
+The counterfactual is what the executor tokens would cost at the head price, and the savings subtract both real costs.
+The line says it is an estimate, not realized savings: the head would not spend the same tokens.
+Treat the number as a sanity check of the table in section 1, never as a billing figure.
 
 To see the frictions that repeat the most, run `python3 scripts/report.py frictions --since 30d --top 20`.
 When you fix a friction, mark it with `python3 scripts/report.py mark-fixed <fingerprint> --ref <PR or commit>`.
@@ -210,7 +282,7 @@ The parser ignores the block, without an error.
 ## Templates
 
 Use `templates/context.md` for the single round context file.
-Use `templates/agent-task.md` for the short prompt sent to each agent, together with the role brief.
+Use `templates/agent-task.md` for the short prompt sent to each agent, pointing to the built `.prompt.md`.
 Use `templates/brief-implementation.md` for the foundation and for the parallel wave packages.
 Use `templates/brief-tester.md` for the independent functional verification.
 Use `templates/brief-reviewer.md` for the review by theme.

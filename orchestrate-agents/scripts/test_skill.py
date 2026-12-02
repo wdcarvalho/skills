@@ -1,8 +1,12 @@
 import os
 import re
+import sys
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import brief
 
 
 def read(*parts):
@@ -105,6 +109,176 @@ class SkillModelPolicyTest(unittest.TestCase):
     def test_readme_documents_the_choice(self):
         self.assertIn("## Choosing the head and the executors", self.readme)
         self.assertIn("DeepSeek V4.1 Flash", self.readme)
+
+
+class SkillQualityGateTest(unittest.TestCase):
+    def setUp(self):
+        self.skill = read("SKILL.md")
+        self.context = read("templates", "context.md")
+        self.task = read("templates", "agent-task.md")
+
+    def test_brief_carries_quality_criteria(self):
+        brief = section(self.skill, "3. Writing the brief")
+        self.assertIn("quality criteria, numbered Q1, Q2", brief)
+        self.assertIn("reading only the card and the report", brief)
+
+    def test_head_gate_section_exists_and_judges_the_evidence(self):
+        gate = section(self.skill, "5b. Head quality gate")
+        self.assertTrue(gate)
+        self.assertIn("met, unmet, or unverifiable", gate)
+        self.assertIn("Missing evidence counts as unmet", gate)
+
+    def test_gate_relaunches_a_correction_brief(self):
+        gate = section(self.skill, "5b. Head quality gate")
+        self.assertIn("templates/brief-correction.md", gate)
+        self.assertIn("name the failed criterion", gate)
+        self.assertIn("required final state", gate)
+
+    def test_gate_caps_corrections_and_never_fixes_itself(self):
+        gate = section(self.skill, "5b. Head quality gate")
+        self.assertIn("two per item", gate)
+        self.assertIn("one tier up", gate)
+        self.assertIn("never corrects the defect itself", gate)
+        self.assertIn("read-only agents", gate)
+        corrections = section(self.skill, "6. Corrections")
+        self.assertIn("two corrections per item", corrections)
+
+    def test_run_record_documents_criteria_met(self):
+        feedback = section(self.skill, "12. Harness feedback")
+        self.assertIn("criteria_met", feedback)
+
+    def test_every_role_brief_has_the_quality_criteria_section(self):
+        for name in (
+            "brief-implementation.md",
+            "brief-tester.md",
+            "brief-reviewer.md",
+            "brief-correction.md",
+            "brief-closing-and-pr.md",
+        ):
+            with self.subTest(template=name):
+                text = read("templates", name)
+                self.assertIn("## Quality criteria", text)
+                self.assertIn("Q1:", text)
+                self.assertIn("evidence:", text)
+
+    def test_correction_brief_names_the_failed_criterion(self):
+        correction = read("templates", "brief-correction.md")
+        self.assertIn("Failed criterion:", correction)
+        self.assertIn("Missing or contradicting evidence:", correction)
+        self.assertIn("Required final state:", correction)
+
+    def test_card_carries_the_criteria_line(self):
+        self.assertIn("criteria: Q1 ok, Q2 fail", self.context)
+        self.assertIn("criteria", self.task)
+
+
+class SkillLeverageAndHookTest(unittest.TestCase):
+    def setUp(self):
+        self.skill = read("SKILL.md")
+        self.task = read("templates", "agent-task.md")
+        self.readme = read("README.md")
+
+    def test_purpose_is_the_first_section_and_names_the_trade(self):
+        self.assertIn("## Purpose", self.skill)
+        purpose = section(self.skill, "Purpose")
+        self.assertIn("most out of a cheap model", purpose)
+        self.assertIn("most intelligent", purpose)
+        self.assertRegex(purpose, r"[Ii]mprove the brief")
+        self.assertIn("report.py leverage", purpose)
+
+    def test_section_3_builds_the_prompt_before_the_launch(self):
+        brief = section(self.skill, "3. Writing the brief")
+        self.assertIn("scripts/brief.py build", brief)
+        self.assertIn("templates/executor-contract.md", brief)
+        self.assertIn("`.prompt.md`", brief)
+        self.assertIn("ERROR blocks the build", brief)
+        self.assertIn("WARN is for the head to judge", brief)
+        self.assertIn("The lint is not a cage", brief)
+        self.assertIn("change the route, never the final state", brief)
+
+    def test_section_11_names_the_hook_and_the_escape(self):
+        launching = section(self.skill, "11. Launching and tracking agents")
+        self.assertIn("hooks/pre_delegate.py", launching)
+        self.assertIn("mcp__t3-code__delegate_task", launching)
+        self.assertIn("[orchestrate:skip-lint <reason>]", launching)
+        self.assertIn("~/.claude/settings.json", launching)
+        self.assertIn("brief.py build", launching)
+
+    def test_section_12_records_what_leverage_needs(self):
+        feedback = section(self.skill, "12. Harness feedback")
+        for field in ("`item`", "`attempt`", "`escalated`"):
+            with self.subTest(field=field):
+                self.assertIn(field, feedback)
+        self.assertIn("report.py leverage", feedback)
+        self.assertIn("section 1", feedback)
+
+    def test_sections_are_not_renumbered(self):
+        headings = re.findall(r"^## (\d+[a-z]?\..*)$", self.skill, re.MULTILINE)
+        self.assertEqual(
+            headings,
+            [
+                "1. Roles and models",
+                "2. Context economy",
+                "3. Writing the brief",
+                "4. Waves",
+                "5. Verification by someone who did not write it",
+                "5b. Head quality gate",
+                "6. Corrections",
+                "7. Work that is not lost",
+                "8. Fixed rules in every brief",
+                "9. Documentation and decisions",
+                "10. Each turn",
+                "11. Launching and tracking agents",
+                "12. Harness feedback",
+            ],
+        )
+
+    def test_agent_task_sends_the_built_prompt(self):
+        self.assertIn("Read and follow <brief path>.prompt.md", self.task)
+        self.assertIn("Three-line summary", self.task)
+
+    def test_every_brief_template_passes_the_lint(self):
+        folder = os.path.join(ROOT, "templates")
+        names = sorted(name for name in os.listdir(folder) if name.startswith("brief-") and name.endswith(".md"))
+        self.assertTrue(names)
+        for name in names:
+            with self.subTest(template=name):
+                findings = brief.lint_text(read("templates", name))
+                errors = [finding.render() for finding in findings if finding.level == "ERROR"]
+                self.assertEqual(errors, [])
+
+    def test_readmes_document_the_hook_and_the_leverage(self):
+        self.assertIn("hooks/pre_delegate.py", self.readme)
+        self.assertIn("leverage", self.readme)
+        root_readme = os.path.join(ROOT, "..", "README.md")
+        if not os.path.isfile(root_readme):
+            self.skipTest("root README only exists in the repository")
+        self.assertIn("hooks/pre_delegate.py", read("..", "README.md"))
+        self.assertIn("leverage", read("..", "README.md"))
+
+
+class SkillUsageAndSavingsTest(unittest.TestCase):
+    def setUp(self):
+        self.skill = read("SKILL.md")
+
+    def test_section_12_captures_usage_per_run(self):
+        feedback = section(self.skill, "12. Harness feedback")
+        self.assertIn("usage.py executor", feedback)
+        self.assertIn("--usage-thread", feedback)
+        self.assertIn("usage_json", feedback)
+        self.assertIn("not_captured", feedback)
+
+    def test_section_12_records_the_head_and_measures_savings(self):
+        feedback = section(self.skill, "12. Harness feedback")
+        self.assertIn("usage.py head", feedback)
+        self.assertIn("role `head`", feedback)
+        self.assertIn("report.py savings", feedback)
+        self.assertIn("estimate, not realized savings", feedback)
+
+    def test_section_12_says_tokens_are_the_primary_metric(self):
+        feedback = section(self.skill, "12. Harness feedback")
+        self.assertIn("Tokens are the primary metric", feedback)
+        self.assertIn("cost_source", feedback)
 
 
 if __name__ == "__main__":

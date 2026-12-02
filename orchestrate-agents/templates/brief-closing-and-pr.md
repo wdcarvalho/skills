@@ -3,6 +3,19 @@
 You are the only closing agent and you answer for everything that goes into the PR.
 Read in this order: <context>, <every brief and report from the round>, <this brief>.
 
+## How I would do it
+
+Written by the head as if it were doing the close itself; follow it in this order.
+
+1. <first step>: <why it comes first>. Trap: <what goes wrong here>.
+2. <next step>: <why>. Trap: <what goes wrong here>.
+3. <next step>: <why>. Trap: <what goes wrong here>.
+
+Shortcut I would take: <the safe shortcut>.
+Shortcut I would refuse: <the tempting fix and the path it breaks>.
+Before trusting the change, I would check: <the evidence that proves it, which is also the verification below>.
+If what you find does not match these steps, stop at that step and record it as pending instead of improvising another route.
+
 ## Before opening the PR
 
 - Bring the branch and check that it is up to date with the base <base>.
@@ -23,6 +36,13 @@ Where I, the head, expect this close to break, checked first: <the seam between 
 - Link issue <reference> when the repository requires it.
 - No personal data, secret, or token in the title, the body, or the attachments.
 
+## Quality criteria
+
+The same criteria the head used to reopen this item, one verdict per criterion in the card.
+
+- Q1: <criterion> - evidence: <file:line, command and short output, screen or URL, artifact path>.
+- Q2: <criterion> - evidence: <file:line, command and short output, screen or URL, artifact path>.
+
 ## Limits
 
 - Do not merge.
@@ -38,3 +58,4 @@ Full report at <report path>, with the "Pending" and "Findings" sections.
 Harness friction: follow the "Harness feedback" section of the context, when it exists, and write the blocks in the report before opening the PR.
 Final answer in at most 10 lines.
 Last line: PR URL, head <sha>, checks and reviews <state>.
+The card carries `criteria: Q1 ok, Q2 fail` with one verdict per criterion of the brief, judged against the evidence in your report, and the report names the evidence for each `ok`.

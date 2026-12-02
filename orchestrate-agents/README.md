@@ -48,7 +48,9 @@ Independent verification found a defect in every real round, including in alread
 | `templates/brief-correction.md` | Correction brief, with the rule decided for each finding. |
 | `templates/brief-closing-and-pr.md` | Brief for the closing agent, which checks the code, documents it, and opens the PR. |
 | `templates/harness-feedback.md` | Format of the `HARNESS_FEEDBACK` block, in which the agent reports harness friction. |
-| `scripts/report.py` | Records runs and friction blocks in a local SQLite database and aggregates frictions by fingerprint. Python 3, standard library only. |
+| `scripts/brief.py` | Lints a brief, builds the `.prompt.md` the agent receives, and checks a built prompt. Python 3, standard library only. |
+| `hooks/pre_delegate.py` | Claude Code hook that refuses a delegation whose task does not point to a valid built prompt. |
+| `scripts/report.py` | Records runs and friction blocks in a local SQLite database, aggregates frictions by fingerprint, and measures leverage per role and model. Python 3, standard library only. |
 | `scripts/test_report.py` | Tests for `report.py` with `unittest`. |
 
 ## How to use
@@ -95,7 +97,14 @@ python3 scripts/report.py add-feedback --run <id> --file <report>
 python3 scripts/report.py frictions --since 30d --top 20 [--json]
 python3 scripts/report.py mark-fixed <fingerprint> --ref <PR or commit>
 python3 scripts/report.py list-runs
+python3 scripts/report.py leverage --since 30d
 ```
+
+`leverage` prints, per pair of role and model, the runs, the first-pass rate, the average attempts per item, and the escalations, and it is how the head checks the table of section 1.
+
+### Installing the launch hook
+
+In Claude Code, install `hooks/pre_delegate.py` as a `PreToolUse` hook on `mcp__t3-code__delegate_task` with `python3 ~/.claude/skills/orchestrate-agents/hooks/pre_delegate.py`, and the delegation that does not point to a valid `.prompt.md` is refused before it starts.
 
 `frictions` groups by fingerprint and orders by the ones that repeat the most, with the highest severity seen, the total, the number of runs, and the last run.
 `mark-fixed` marks what is already in the database as fixed, and the same friction that comes back enters as open and makes the group reappear as `open`.
