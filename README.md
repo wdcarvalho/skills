@@ -9,6 +9,9 @@ Each folder at the root is a skill: a `SKILL.md` with the behavior and the suppo
 | Skill | What it is for |
 |---|---|
 | [`orchestrate-agents`](orchestrate-agents/) | Splits a large job into waves: facts, foundation, parallel packages, independent verification, correction, and a close with a PR. The main session plans and decides; cheaper agents execute. |
+| [`browse-opencode`](browse-opencode/) | Drives the person's real browser from WSL through the OpenCode Browse extension: relay, pairing, connection, and common errors. |
+| [`qa-front-opencode`](qa-front-opencode/) | Report-only front-end QA: a step-by-step runbook with measurement scripts tests the screen in the real browser and hands a report to another agent to fix. |
+| [`qa-front-fix`](qa-front-fix/) | Fixes the bugs from `qa-front-opencode`'s report, one per root cause, and closes with a regression run. |
 
 ## Installation
 
