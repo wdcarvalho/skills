@@ -1,4 +1,4 @@
-// One-off commands against the Edge opened by edge.sh.
+// One-off commands against the Edge opened by browser.sh.
 // Usage:
 //   node cdp.cjs pages
 //   node cdp.cjs nav <url>
