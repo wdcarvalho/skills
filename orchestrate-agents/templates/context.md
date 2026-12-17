@@ -6,6 +6,12 @@ This file applies to every agent in the round and is the only source of the shar
 
 <the result the user asked for, in one sentence>
 
+## Mode of the round
+
+- Mode: `<A best of N | B fan-out | C reviews by focus | D hypotheses | E QA matrix | F coupled feature>`, chosen because <shape of the work>.
+- Parallel units: <how many, and what each one covers>.
+- Judge: <the script, check, or gate that decides each unit>.
+
 ## Models of the round
 
 - Head: `<provider>/<model>`, the most intelligent of the round; it decides and never implements.

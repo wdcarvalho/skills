@@ -217,6 +217,7 @@ class SkillLeverageAndHookTest(unittest.TestCase):
         self.assertEqual(
             headings,
             [
+                "0. Choosing the mode",
                 "1. Roles and models",
                 "2. Context economy",
                 "3. Writing the brief",
@@ -279,6 +280,54 @@ class SkillUsageAndSavingsTest(unittest.TestCase):
         feedback = section(self.skill, "12. Harness feedback")
         self.assertIn("Tokens are the primary metric", feedback)
         self.assertIn("cost_source", feedback)
+
+
+class SkillModeChoiceTest(unittest.TestCase):
+    def setUp(self):
+        self.skill = read("SKILL.md")
+        self.context = read("templates", "context.md")
+        self.readme = read("README.md")
+
+    def test_section_0_lists_the_six_modes(self):
+        modes = section(self.skill, "0. Choosing the mode")
+        for mode in (
+            "A. Best of N",
+            "B. Fan-out",
+            "C. Reviews by focus",
+            "D. Hypotheses",
+            "E. QA matrix",
+            "F. Coupled feature",
+        ):
+            with self.subTest(mode=mode):
+                self.assertIn(mode, modes)
+
+    def test_section_0_comes_before_the_roles(self):
+        self.assertLess(self.skill.index("## 0. Choosing the mode"), self.skill.index("## 1. Roles and models"))
+
+    def test_parallel_needs_independence_a_check_and_a_trivial_merge(self):
+        modes = section(self.skill, "0. Choosing the mode")
+        self.assertIn("the units do not depend on each other", modes)
+        self.assertIn("automatic pass or fail check", modes)
+        self.assertIn("merging is trivial or a choice by score", modes)
+        self.assertIn("Do not split the core of a coupled feature", modes)
+
+    def test_best_of_n_requires_a_scoring_script(self):
+        modes = section(self.skill, "0. Choosing the mode")
+        self.assertIn("Use mode A only with a scoring script", modes)
+
+    def test_ambiguous_request_asks_the_user_before_launching(self):
+        modes = section(self.skill, "0. Choosing the mode")
+        self.assertIn("ask the user one question before launching anything", modes)
+        self.assertIn("your recommendation first", modes)
+
+    def test_context_and_readme_carry_the_mode(self):
+        self.assertIn("## Mode of the round", self.context)
+        self.assertLess(self.context.index("## Mode of the round"), self.context.index("## Models of the round"))
+        self.assertIn("## Choosing the mode", self.readme)
+
+    def test_description_triggers_on_parallel_agents(self):
+        frontmatter = self.skill.split("---")[1]
+        self.assertIn("run several agents in parallel", frontmatter)
 
 
 if __name__ == "__main__":
