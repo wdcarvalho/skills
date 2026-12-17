@@ -6,6 +6,12 @@ This file applies to every agent in the round and is the only source of the shar
 
 <the result the user asked for, in one sentence>
 
+## Mode of the round
+
+- Mode: `<A best of N | B fan-out | C reviews by focus | D hypotheses | E QA matrix | F coupled feature>`, chosen because <shape of the work>.
+- Parallel units: <how many, and what each one covers>.
+- Judge: <the script, check, or gate that decides each unit>.
+
 ## Models of the round
 
 - Head: `<provider>/<model>`, the most intelligent of the round; it decides and never implements.
@@ -58,11 +64,14 @@ The final answer carries these lines and ends on the brief's fixed delivery line
 state: done | blocked | needs decision
 assumption: <decision made alone, or none>
 risk: <what may fail, or none>
+criteria: Q1 ok, Q2 fail
 friction: <n> blocks in the report | none
 ```
 
 Done requires the brief's verification to be green and the artifact published.
 Without that, the state is blocked.
+`criteria` carries one verdict per criterion of the brief, judged against the evidence in your report, and the head decides again from that evidence.
+Without evidence a criterion is a `fail`.
 The `friction` line exists only while the "Harness feedback" section is in the context.
 
 ## Harness feedback

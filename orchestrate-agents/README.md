@@ -27,6 +27,23 @@ Provider and model are always passed together and taken from the provider's own 
 A pair that fails stops the wave and is reported; the head never falls back to its own model.
 When the request names the models, the head uses them and does not switch on its own.
 
+## Choosing the mode
+
+Running several agents at once pays only when the work splits into independent units, each with an automatic pass or fail check, and the results merge trivially or by score.
+The head reads the shape of the request and picks one of six modes, combining them when it fits:
+
+| Mode | Fits |
+|---|---|
+| A. Best of N | one task with high design variance and a script that scores it, such as tests plus a measured p90 |
+| B. Fan-out | many independent items of the same shape, such as N Wiz or Sonar findings or tests for N modules |
+| C. Reviews by focus | a finished change, one reviewer per theme |
+| D. Hypotheses | a hard bug or slowdown, one read-only fact-finder per plausible cause |
+| E. QA matrix | behavior that depends on combinations, one tester per row or block of cells |
+| F. Coupled feature | one feature whose parts depend on each other, run in the waves of section 4 |
+
+When two modes fit equally, or the request has no unit count and no judge, the head asks the user one question before launching anything.
+The full rules are in section 0 of `SKILL.md`.
+
 ## Why
 
 The head model costs more and burns context fast when it receives code and command output.
@@ -48,12 +65,15 @@ Independent verification found a defect in every real round, including in alread
 | `templates/brief-correction.md` | Correction brief, with the rule decided for each finding. |
 | `templates/brief-closing-and-pr.md` | Brief for the closing agent, which checks the code, documents it, and opens the PR. |
 | `templates/harness-feedback.md` | Format of the `HARNESS_FEEDBACK` block, in which the agent reports harness friction. |
-| `scripts/report.py` | Records runs and friction blocks in a local SQLite database and aggregates frictions by fingerprint. Python 3, standard library only. |
+| `scripts/brief.py` | Lints a brief, builds the `.prompt.md` the agent receives, and checks a built prompt. Python 3, standard library only. |
+| `hooks/pre_delegate.py` | Claude Code hook that refuses a delegation whose task does not point to a valid built prompt. |
+| `scripts/report.py` | Records runs and friction blocks in a local SQLite database, aggregates frictions by fingerprint, and measures leverage per role and model. Python 3, standard library only. |
 | `scripts/test_report.py` | Tests for `report.py` with `unittest`. |
 
 ## How to use
 
 1. The user asks for the orchestration and says which models to use, or leaves the choice to the head.
+   The head picks the mode from section 0 of `SKILL.md`, or asks when two modes fit equally.
 2. Copy `templates/context.md` to the working folder outside the repository and fill it in, including the models of the round.
 3. For each agent, write a brief from the right template and send `templates/agent-task.md` as the short prompt, pointing to the brief and the context.
    Launch each agent in its own worktree, with provider and model explicit and recording its ID, as in sections 1 and 11 of `SKILL.md`.
@@ -95,7 +115,14 @@ python3 scripts/report.py add-feedback --run <id> --file <report>
 python3 scripts/report.py frictions --since 30d --top 20 [--json]
 python3 scripts/report.py mark-fixed <fingerprint> --ref <PR or commit>
 python3 scripts/report.py list-runs
+python3 scripts/report.py leverage --since 30d
 ```
+
+`leverage` prints, per pair of role and model, the runs, the first-pass rate, the average attempts per item, and the escalations, and it is how the head checks the table of section 1.
+
+### Installing the launch hook
+
+In Claude Code, install `hooks/pre_delegate.py` as a `PreToolUse` hook on `mcp__t3-code__delegate_task` with `python3 ~/.claude/skills/orchestrate-agents/hooks/pre_delegate.py`, and the delegation that does not point to a valid `.prompt.md` is refused before it starts.
 
 `frictions` groups by fingerprint and orders by the ones that repeat the most, with the highest severity seen, the total, the number of runs, and the last run.
 `mark-fixed` marks what is already in the database as fixed, and the same friction that comes back enters as open and makes the group reappear as `open`.

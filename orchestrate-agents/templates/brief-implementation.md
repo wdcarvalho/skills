@@ -43,6 +43,13 @@ Write the decision in <decision file path>, with context, rules numbered as they
 Add the table of what can be adjusted: default, how to change it, when to revisit.
 Do not edit documents that another agent also edits.
 
+## Quality criteria
+
+Each criterion is checkable by the head from the card and the report alone, and carries the evidence that proves it.
+
+- Q1: <criterion> - evidence: <file:line, command and short output, screen or URL, artifact path>.
+- Q2: <criterion> - evidence: <file:line, command and short output, screen or URL, artifact path>.
+
 ## What not to do
 
 - <file reserved for another agent>
@@ -58,3 +65,5 @@ At most 10 lines, without code and without command output.
 Full report at <report path>, with the "Pending" and "Findings" sections.
 Harness friction: follow the "Harness feedback" section of the context, when it exists.
 Last line: branch <name>, commit <sha>, push <ok or rejected>.
+The card carries `criteria: Q1 ok, Q2 fail` with one verdict per criterion of the brief, judged against the evidence in your report, and the report names the evidence for each `ok`.
+A criterion without evidence is a `fail`, and the report names the evidence for each `ok`.

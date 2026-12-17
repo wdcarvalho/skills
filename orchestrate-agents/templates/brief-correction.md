@@ -14,6 +14,12 @@ Do not touch a file owned by another fixer working on the same theme next to you
   Rule: <required final behavior>.
   Acceptance: <test that proves the fix>.
 
+## Correction gate
+
+- Failed criterion: <Qn of the brief, and the verdict the head gave>.
+- Missing or contradicting evidence: <what the report lacked, or the output that proves the criterion failed>.
+- Required final state: <the behavior the fix must produce, written as the final testable behavior and not as the raw finding>.
+
 ## How I would do it
 
 Written by the head as if it were fixing this itself; follow it in this order.
@@ -24,6 +30,13 @@ Written by the head as if it were fixing this itself; follow it in this order.
 4. Run the full verification: <commands, in order>.
 
 Before trusting the fix, I would check: <the other path where the same rule must hold>.
+
+## Quality criteria
+
+The same criteria the head used to reopen this item, one verdict per criterion in the card.
+
+- Q1: <criterion> - evidence: <file:line, command and short output, screen or URL, artifact path>.
+- Q2: <criterion> - evidence: <file:line, command and short output, screen or URL, artifact path>.
 
 ## Limits
 
@@ -40,3 +53,4 @@ Before trusting the fix, I would check: <the other path where the same rule must
 Full report at <report path>, with the "Pending" and "Findings" sections.
 Harness friction: follow the "Harness feedback" section of the context, when it exists.
 Final answer in at most 10 lines and, on the last one, branch <name>, commit <sha>, push <ok or rejected>.
+The card carries `criteria: Q1 ok, Q2 fail` with one verdict per criterion of the brief, judged against the evidence in your report, and the report names the evidence for each `ok`.
