@@ -1,6 +1,6 @@
 ---
 name: orchestrate-agents
-description: Use when the user asks to orchestrate, coordinate, or delegate a large job to cheaper subagents, to run several agents in parallel (best of N, many similar tasks, reviews by focus, competing hypotheses, a QA matrix), or says the main agent should only plan and not execute.
+description: Use when the user asks to orchestrate, coordinate, or delegate a large job to cheaper subagents, or says the main agent should only plan and not execute.
 ---
 
 # Orchestrate Agents
@@ -19,42 +19,6 @@ Do not edit code, run the suite, commit, push, or open a PR.
 Write one line per turn while the work runs.
 Deliver a single short summary at the end and stop, with no table and no progress report beyond the one line per turn.
 Point to the template path in `templates/` instead of copying its text.
-
-## 0. Choosing the mode
-
-Before planning, pick one mode for the round, because the mode decides what runs in parallel, who judges, and how the results come together.
-
-| Mode | Use when | What runs in parallel | Who judges | How results come together |
-|---|---|---|---|---|
-| A. Best of N | one task whose design varies a lot between runs and whose result a script can score, such as tests plus a measured p90 | 3 to 5 executors on the same brief, each in its own worktree | the head runs the same scoring script on every candidate | keep the best score, discard the rest |
-| B. Fan-out | many independent items of the same shape: N lint, Wiz, or Sonar findings, tests for N modules, one dependency bump in N repositories | one executor per item or per batch, with disjoint files | each item's own check | one commit per item, one PR per batch |
-| C. Reviews by focus | a finished change that needs independent checks | one reviewer per theme: security and personal data, performance with real volume, quality and consistency, accessibility | proof per finding, as in section 5 | the head decides the corrections, as in section 6 |
-| D. Hypotheses | a hard bug or a slowdown with 2 to 5 plausible causes | one read-only fact-finder per hypothesis | evidence that confirms or rules out, with file and line | the head keeps the confirmed cause and writes one fix brief |
-| E. QA matrix | behavior that depends on combinations of filter, profile, screen size, or browser | one tester per row or block of cells | pass or fail per cell, with a print or a note | the head merges the matrix and sends the failures to correction |
-| F. Coupled feature | one feature whose schema, contract, and screen depend on each other | only the disjoint packages after the foundation, as in section 4 | the quality gate of section 5b | as in section 4 |
-
-### When parallel pays
-
-Run units in parallel only when all three hold: the units do not depend on each other, each one has an automatic pass or fail check, and merging is trivial or a choice by score.
-When one of the three fails, use mode F or a single executor.
-Do not split the core of a coupled feature across agents: in a measured round, one orchestrated feature took 2.4 times the active time of a single executor and cost 21 times more.
-Cost grows with the number of agents, and the time never drops below the slowest unit plus the merge.
-Cap the agents at what the machine sustains when each one brings up its own back end, front end, and database.
-Use mode A only with a scoring script the head can run: without one, N candidates become N human reviews.
-
-### Picking the mode from the request
-
-Read the shape of the work, not the words: count the units, check whether they share files, and look for a number that can judge.
-- Many items of the same kind, named or countable: B.
-- A defect or a slowdown whose cause is unknown: D.
-- A review, an audit, or a finished PR to check: C.
-- Testing every filter, every profile, or a list of combinations: E.
-- A new feature, screen, or endpoint: F.
-- Add A to the riskiest piece of F when it carries a measurable risk, such as query latency or an algorithm, and a script can score it.
-
-Modes combine: a feature usually runs F, then C and E on the result.
-When two modes fit equally, or the request gives no unit count and no judge, ask the user one question before launching anything: the candidate modes, what each would run, and your recommendation first.
-State the chosen mode in one line at the start, and write it in the "Mode of the round" section of the context.
 
 ## 1. Roles and models
 
