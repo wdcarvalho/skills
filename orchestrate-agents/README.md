@@ -27,23 +27,6 @@ Provider and model are always passed together and taken from the provider's own 
 A pair that fails stops the wave and is reported; the head never falls back to its own model.
 When the request names the models, the head uses them and does not switch on its own.
 
-## Choosing the mode
-
-Running several agents at once pays only when the work splits into independent units, each with an automatic pass or fail check, and the results merge trivially or by score.
-The head reads the shape of the request and picks one of six modes, combining them when it fits:
-
-| Mode | Fits |
-|---|---|
-| A. Best of N | one task with high design variance and a script that scores it, such as tests plus a measured p90 |
-| B. Fan-out | many independent items of the same shape, such as N Wiz or Sonar findings or tests for N modules |
-| C. Reviews by focus | a finished change, one reviewer per theme |
-| D. Hypotheses | a hard bug or slowdown, one read-only fact-finder per plausible cause |
-| E. QA matrix | behavior that depends on combinations, one tester per row or block of cells |
-| F. Coupled feature | one feature whose parts depend on each other, run in the waves of section 4 |
-
-When two modes fit equally, or the request has no unit count and no judge, the head asks the user one question before launching anything.
-The full rules are in section 0 of `SKILL.md`.
-
 ## Why
 
 The head model costs more and burns context fast when it receives code and command output.
@@ -73,7 +56,6 @@ Independent verification found a defect in every real round, including in alread
 ## How to use
 
 1. The user asks for the orchestration and says which models to use, or leaves the choice to the head.
-   The head picks the mode from section 0 of `SKILL.md`, or asks when two modes fit equally.
 2. Copy `templates/context.md` to the working folder outside the repository and fill it in, including the models of the round.
 3. For each agent, write a brief from the right template and send `templates/agent-task.md` as the short prompt, pointing to the brief and the context.
    Launch each agent in its own worktree, with provider and model explicit and recording its ID, as in sections 1 and 11 of `SKILL.md`.
